@@ -267,6 +267,90 @@ namespace RePlays.Classes.Utils {
                         });
 
 
+                        // Same shape as the capture tab: the whitelist/blacklist markup follows the
+                        // model, so every mutation answers with a re-render of the whole tab.
+                        async Task RenderDetectionPage(HttpContext context) {
+                            var html = HtmlRendererFactory.RenderHtmlAsync<DetectionPage>().Result;
+                            context.Response.ContentType = "text/html";
+                            await context.Response.WriteAsync($"<div hx-swap-oob=\"innerHTML:#sett-detection-page\">{html}</div>");
+                        }
+
+                        routes.MapGet("settings/detection", RenderDetectionPage);
+
+                        // Adding a program means prompting for an executable, so there is nothing to
+                        // send in the body beyond which list it lands in
+                        routes.MapPost("settings/detection/program", async context => {
+                            var detectionSettings = SettingsService.Settings.detectionSettings;
+                            var list = context.Request.Query["list"].ToString();
+                            if (list != "whitelist" && list != "blacklist") {
+                                Logger.WriteLine($"Ignoring add to unknown detection list '{list}'");
+                                await RenderDetectionPage(context);
+                                return;
+                            }
+
+                            var exe = Functions.PickExecutable();
+                            if (exe == null) {
+                                // cancelled dialog: leave the tab exactly as it was
+                                context.Response.StatusCode = StatusCodes.Status200OK;
+                                await context.Response.WriteAsync("Ok");
+                                return;
+                            }
+                            exe = exe.ToLower();
+
+                            if (list == "whitelist") {
+                                if (!detectionSettings.whitelist.Exists(g => g.gameExe == exe)) {
+                                    detectionSettings.whitelist.Add(new CustomGame(exe, Path.GetFileName(exe)));
+                                    Logger.WriteLine($"Added {exe} to custom games");
+                                    SettingsService.SaveSettings();
+                                }
+                            }
+                            else if (!detectionSettings.blacklist.Contains(exe)) {
+                                detectionSettings.blacklist.Add(exe);
+                                Logger.WriteLine($"Added {exe} to blacklist");
+                                SettingsService.SaveSettings();
+                            }
+                            await RenderDetectionPage(context);
+                        });
+
+                        routes.MapDelete("settings/detection/program", async context => {
+                            var detectionSettings = SettingsService.Settings.detectionSettings;
+                            var list = context.Request.Query["list"].ToString();
+                            var exe = context.Request.Query["exe"].ToString();
+                            var removed = list switch {
+                                "whitelist" => detectionSettings.whitelist.RemoveAll(g => g.gameExe == exe) > 0,
+                                "blacklist" => detectionSettings.blacklist.Remove(exe),
+                                _ => false
+                            };
+                            if (removed) {
+                                Logger.WriteLine($"Removed {exe} from {list}");
+                                SettingsService.SaveSettings();
+                            }
+                            await RenderDetectionPage(context);
+                        });
+
+                        // Renaming does not change the shape of the page, so it responds with nothing
+                        // rather than swapping the field the user is still typing in
+                        routes.MapPut("settings/detection/program", async context => {
+                            var detectionSettings = SettingsService.Settings.detectionSettings;
+                            var exe = context.Request.Query["exe"].ToString();
+                            var index = detectionSettings.whitelist.FindIndex(g => g.gameExe == exe);
+                            var gameName = (await ReadJsonBody(context))["gameName"]?.ToString();
+
+                            if (index < 0) {
+                                context.Response.StatusCode = StatusCodes.Status404NotFound;
+                                await context.Response.WriteAsync("Unknown program");
+                                return;
+                            }
+                            if (!string.IsNullOrWhiteSpace(gameName)) {
+                                // CustomGame is a struct, so it has to be written back into the list
+                                detectionSettings.whitelist[index] = new CustomGame(exe, gameName);
+                                SettingsService.SaveSettings();
+                            }
+
+                            context.Response.StatusCode = StatusCodes.Status200OK;
+                            await context.Response.WriteAsync("Ok");
+                        });
+
                         // Map another GET route with a path parameter
                         // Note: Path parameters are usually accessed via context.GetRouteValue()
                         //routes.MapGet("greet/{name}", async context => {

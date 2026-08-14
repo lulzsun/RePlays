@@ -86,13 +86,16 @@
     },
     "detection": {
       "title": "Detection",
-      "settingsDetectionItem01": "Game Detection",
-      "settingsDetectionItem02": "Add .exe files to these lists to manage what is and isn't recorded.",
-      "settingsDetectionItem03": "Custom Recorded Games",
-      "settingsDetectionItem04": "Indicate which games you'd like to try to record. In some cases, this will solve recording issues.",
-      "settingsDetectionItem05": "Add Program",
-      "settingsDetectionItem06": "Never Record These Games",
-      "settingsDetectionItem07": "The list of games that RePlays will never record."
+      "heading": "Game Detection",
+      "desc": "Add .exe files to these lists to manage what is and isn't recorded.",
+      "whitelist": "Custom Recorded Games",
+      "whitelist.hint": "Indicate which games you'd like to try to record. In some cases, this will solve recording issues.",
+      "whitelist.empty": "No custom games added.",
+      "blacklist": "Never Record These Games",
+      "blacklist.hint": "The list of games that RePlays will never record.",
+      "blacklist.empty": "No excluded programs added.",
+      "add": "Add Program",
+      "remove": "Remove"
     },
     "keybinds": {
       "title": "Keybinds",

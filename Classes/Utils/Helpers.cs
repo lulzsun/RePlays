@@ -47,6 +47,30 @@ namespace RePlays.Utils {
             }
         }
 #endif
+        /// <summary>
+        /// Prompts the user for an executable, returning null if they cancelled or the platform
+        /// has no picker. The dialog must run on the interface's UI thread: web server routes are
+        /// serviced on threadpool threads, which are not STA.
+        /// </summary>
+        public static string? PickExecutable() {
+#if WINDOWS
+            static string? ShowDialog() {
+                using System.Windows.Forms.OpenFileDialog dialog = new() {
+                    Filter = "Executable files (*.exe)|*.exe"
+                };
+                if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK) return null;
+                return string.IsNullOrWhiteSpace(dialog.FileName) ? null : dialog.FileName;
+            }
+
+            var form = WindowsInterface.Instance;
+            if (form == null || form.IsDisposed) return null;
+            return (string?)form.Invoke((Func<string?>)ShowDialog);
+#else
+            Logger.WriteLine("File picker is not implemented on this platform");
+            return null;
+#endif
+        }
+
         public static void PlaySound(string fileName) {
 #if WINDOWS
             System.Media.SoundPlayer bookmarkSound = new(fileName);

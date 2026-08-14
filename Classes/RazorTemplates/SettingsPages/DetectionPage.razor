@@ -1,0 +1,65 @@
+@using System.IO;
+@using RePlays.Services;
+@using RePlays.Utils;
+
+@{
+	var settings = SettingsService.Settings.detectionSettings;
+
+	// the exe path identifies a row; only the display name is editable
+	string ProgramRoute(string list, string exe) =>
+		$"/settings/detection/program?list={list}&exe={Uri.EscapeDataString(exe)}";
+}
+
+<script>
+	// this fragment is re-rendered by the server on every change, so re-arm gamepad/keyboard focus
+	if (window.$sn !== undefined) $sn.makeFocusable();
+</script>
+
+<div class="flex flex-col h-full">
+	<h1 class="label-text font-bold text-lg pt-1" hx-t="settings.detection.heading" hx-ext="i18n" />
+	<span class="label-text text-xs pb-2" hx-t="settings.detection.desc" hx-ext="i18n" />
+
+	@* Whitelist *@
+	<h2 class="label-text font-bold pt-4" hx-t="settings.detection.whitelist" hx-ext="i18n" />
+	<span class="label-text text-xs pb-1" hx-t="settings.detection.whitelist.hint" hx-ext="i18n" />
+	@if (settings.whitelist.Count == 0) {
+		<span class="label-text text-xs italic opacity-60 px-1 py-1" hx-t="settings.detection.whitelist.empty" hx-ext="i18n" />
+	}
+	@foreach (var game in settings.whitelist) {
+		var route = ProgramRoute("whitelist", game.gameExe);
+		<div class="flex items-center gap-3 px-1 py-1">
+			<span class="label-text w-48 shrink-0 truncate" title="@game.gameExe">@Path.GetFileName(game.gameExe)</span>
+			<label class="input input-xs input-bordered flex items-center gap-2 flex-1">
+				@* an empty name would leave the game unlabelled, so restore the last known good value *@
+				<input name="gameName" type="text" value="@game.gameName"
+					   class="grow focusable bg-transparent"
+					   hx-put="@route" hx-trigger="change" hx-swap="none"
+					   onchange="if (this.value.trim() === '') this.value = this.defaultValue;" />
+			</label>
+			<button class="btn btn-xs btn-ghost shrink-0 focusable" hx-delete="@route" hx-swap="none"
+					hx-t="settings.detection.remove" hx-ext="i18n" />
+		</div>
+	}
+	<div class="px-1 py-1">
+		<button class="btn btn-xs focusable" hx-post="/settings/detection/program?list=whitelist" hx-swap="none"
+				hx-t="settings.detection.add" hx-ext="i18n" />
+	</div>
+
+	@* Blacklist *@
+	<h2 class="label-text font-bold pt-4" hx-t="settings.detection.blacklist" hx-ext="i18n" />
+	<span class="label-text text-xs pb-1" hx-t="settings.detection.blacklist.hint" hx-ext="i18n" />
+	@if (settings.blacklist.Count == 0) {
+		<span class="label-text text-xs italic opacity-60 px-1 py-1" hx-t="settings.detection.blacklist.empty" hx-ext="i18n" />
+	}
+	@foreach (var exe in settings.blacklist) {
+		<div class="flex items-center gap-3 px-1 py-1">
+			<span class="label-text flex-1 truncate" title="@exe">@Path.GetFileName(exe)</span>
+			<button class="btn btn-xs btn-ghost shrink-0 focusable" hx-delete="@ProgramRoute("blacklist", exe)" hx-swap="none"
+					hx-t="settings.detection.remove" hx-ext="i18n" />
+		</div>
+	}
+	<div class="px-1 py-1">
+		<button class="btn btn-xs focusable" hx-post="/settings/detection/program?list=blacklist" hx-swap="none"
+				hx-t="settings.detection.add" hx-ext="i18n" />
+	</div>
+</div>
