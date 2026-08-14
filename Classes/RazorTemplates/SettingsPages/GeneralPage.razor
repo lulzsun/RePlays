@@ -1,11 +1,16 @@
-@using RePlays.Services;
+@using System.IO;
 @using System.Linq;
-@using System.Text.Json;
+@using RePlays.Services;
+@using RePlays.Utils;
+@using RePlays.Classes.Utils;
 @using RePlays.Classes.RazorTemplates.Components;
 
 @{
 	var settings = SettingsService.Settings.generalSettings;
-	var languages = new Dictionary<string, string>() {
+
+	// only offer languages we actually ship a locale file for, so a pick can never leave the
+	// interface half translated
+	var languageNames = new Dictionary<string, string>() {
 		{"en", "English"},
 		{"de", "German"},
 		{"es", "Spanish"},
@@ -14,37 +19,71 @@
 		{"pt", "Portuguese"},
 		{"ru", "Russian"},
 	};
+	var languages = WebServer.GetAvailableLocales()
+		.Where(languageNames.ContainsKey)
+		.ToDictionary(l => l, l => languageNames[l]);
+	if (languages.Count == 0) languages = new Dictionary<string, string> { { "en", "English" } };
+	var language = languages.ContainsKey(settings.language) ? settings.language : languages.Keys.First();
+
 	var selectedThemeText =
 		settings.theme == "light" ? "settings.general.theme.light" :
 		(settings.theme == "dark" ? "settings.general.theme.dark" : "settings.general.theme.system");
-	var selectedUpdateText = 
-		settings.update == "automatic" ? "settings.general.update.auto" : 
+	var selectedUpdateText =
+		settings.update == "automatic" ? "settings.general.update.auto" :
 		(settings.update == "manual" ? "settings.general.update.manual" : "settings.general.update.disable");
-	var selectedUpdateChannelText = 
+	var selectedUpdateChannelText =
 		settings.updateChannel == "nightly" ? "settings.general.update.channel.nightly" : "settings.general.update.channel.stable";
+
+	// "?" means the app is not running from a Squirrel install (i.e. a dev build) and "Offline"
+	// means the last check never reached GitHub; neither is a version we can update towards
+	var isVersioned = settings.currentVersion != "?" && settings.latestVersion != "Offline";
+	var hasUpdate = isVersioned && settings.currentVersion != settings.latestVersion;
 }
 
 <div class="flex flex-col h-full">
-	<Dropdown name="generalSettings[language]" label="settings.general.language" value="@settings.language" text="@languages[settings.language]"
+	@* Application *@
+	<h2 class="label-text font-bold pt-1 pb-1" hx-t="settings.general.application" hx-ext="i18n" />
+	<Dropdown name="generalSettings[language]" label="settings.general.language" value="@language" text="@languages[language]"
 			  items="@(languages.Select(l => DropdownItem.Literal(l.Key, l.Value)).ToList())" />
 	<Toggle name="generalSettings[launchStartup]" label="settings.general.launchStartup" value="@settings.launchStartup" />
 	<Toggle name="generalSettings[startMinimized]" label="settings.general.startMinimized" value="@settings.startMinimized" />
-	<Toggle name="generalSettings[closeToTray]" label="settings.general.closeToTray" value="@settings.closeToTray" />
+	<Toggle name="generalSettings[closeToTray]" label="settings.general.closeToTray" hint="settings.general.closeToTray.hint" value="@settings.closeToTray" />
+
+	@* Appearance *@
+	<h2 class="label-text font-bold pt-4 pb-1" hx-t="settings.general.appearance" hx-ext="i18n" />
 	<Dropdown name="generalSettings[theme]" label="settings.general.theme" value="@settings.theme" text="@selectedThemeText"
 			  items="@(new List<DropdownItem> {
 				  DropdownItem.Translated("system", "settings.general.theme.system"),
 				  DropdownItem.Translated("light", "settings.general.theme.light"),
 				  DropdownItem.Translated("dark", "settings.general.theme.dark")
 			  })" />
-	<Dropdown name="generalSettings[update]" label="settings.general.update" value="@settings.update" text="@selectedUpdateText"
+
+	@* Updates *@
+	<h2 class="label-text font-bold pt-4 pb-1" hx-t="settings.general.updates" hx-ext="i18n" />
+	<Dropdown name="generalSettings[update]" label="settings.general.update" hint="settings.general.update.hint" value="@settings.update" text="@selectedUpdateText"
 			  items="@(new List<DropdownItem> {
 				  DropdownItem.Translated("automatic", "settings.general.update.auto"),
 				  DropdownItem.Translated("manual", "settings.general.update.manual"),
 				  DropdownItem.Translated("none", "settings.general.update.disable")
 			  })" />
-	<Dropdown name="generalSettings[updateChannel]" label="settings.general.update.channel" value="@settings.updateChannel" text="@selectedUpdateChannelText"
+	@* the channel is not indented under the mode: a manual check honours it even with updates off *@
+	<Dropdown name="generalSettings[updateChannel]" label="settings.general.update.channel" hint="settings.general.update.channel.hint" value="@settings.updateChannel" text="@selectedUpdateChannelText"
 			  items="@(new List<DropdownItem> {
 				  DropdownItem.Translated("stable", "settings.general.update.channel.stable"),
 				  DropdownItem.Translated("nightly", "settings.general.update.channel.nightly")
 			  })" />
+	<div class="label">
+		<span class="label-text font-semibold" hx-t="settings.general.version.current" hx-ext="i18n" />
+		<span class="label-text">@settings.currentVersion</span>
+	</div>
+	<div class="label">
+		<span class="label-text font-semibold" hx-t="settings.general.version.latest" hx-ext="i18n" />
+		<span class="label-text">@settings.latestVersion</span>
+	</div>
+	<div class="px-1 py-1">
+		@* the check pushes a fresh settings page over the websocket once it finishes, so there is
+		   nothing to swap in here *@
+		<button class="btn btn-xs focusable" hx-post="@($"/settings/general/update?force={hasUpdate.ToString().ToLower()}")" hx-swap="none"
+				hx-t="@(hasUpdate ? "settings.general.update.force" : "settings.general.update.check")" hx-ext="i18n" />
+	</div>
 </div>

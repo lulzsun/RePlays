@@ -27,6 +27,22 @@ namespace RePlays.Classes.Utils {
         static IWebHost server;
         static bool isRunning;
         static List<WebSocket> activeSockets = [];
+        /// <summary>
+        /// Where the static assets are served from. Razor pages use it to enumerate shipped assets
+        /// (see GetAvailableLocales) so the markup can never offer something that is not there.
+        /// </summary>
+        public static string WebRootDirectory { get; private set; } = "";
+
+        /// <summary>
+        /// The languages that have a locale file in wwwroot/static/locales, e.g. ["en"].
+        /// </summary>
+        public static List<string> GetAvailableLocales() {
+            var localeDir = Path.Join(WebRootDirectory, "/static/locales/");
+            if (!Directory.Exists(localeDir)) return [];
+            return [.. Directory.EnumerateFiles(localeDir, "*.json")
+                .Select(Path.GetFileNameWithoutExtension)
+                .Order()];
+        }
 
         public static void Start() {
             if (isRunning) {
@@ -38,6 +54,7 @@ namespace RePlays.Classes.Utils {
             string webRootDir = Path.Join(Functions.GetSolutionPath(), "/wwwroot/");
 #endif
             if (!Path.Exists(webRootDir)) webRootDir = Functions.GetPlaysFolder();
+            WebRootDirectory = webRootDir;
 
             server = WebHost.CreateDefaultBuilder(["--urls=http://localhost:3001/"])
                 .ConfigureServices(services => {
@@ -266,6 +283,18 @@ namespace RePlays.Classes.Utils {
                             await context.Response.WriteAsync("Ok");
                         });
 
+
+                        // Checking for updates is an action rather than a setting, so it gets its own
+                        // route. It responds with nothing: the check runs in the background and pushes a
+                        // freshly rendered settings page over the websocket once the versions are known.
+                        routes.MapPost("settings/general/update", async context => {
+                            var force = context.Request.Query["force"].ToString() == "true";
+#pragma warning disable CS0612 // Updater.CheckForUpdates is obsolete along with the rest of the Squirrel path
+                            Updater.CheckForUpdates(force);
+#pragma warning restore CS0612
+                            context.Response.StatusCode = StatusCodes.Status200OK;
+                            await context.Response.WriteAsync("Ok");
+                        });
 
                         // Same shape as the capture tab: the whitelist/blacklist markup follows the
                         // model, so every mutation answers with a re-render of the whole tab.
