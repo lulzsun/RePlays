@@ -77,6 +77,9 @@
   <ItemGroup>
     <!-- Don't publish the SPA source files, but do show them in the project files list -->
     <Content Remove="$(SpaRoot)**" />
+    <!-- the razor sdk publishes every json file in the project folder as content. the ones the app
+         needs (Resources, wwwroot) are published by the PublishRunWebpack target instead -->
+    <Content Remove="**\*.json" />
     <None Remove="$(SpaRoot)**" />
     <None Remove="ClientApp\build\**" />
     <None Remove="obs-studio-build\**" />
