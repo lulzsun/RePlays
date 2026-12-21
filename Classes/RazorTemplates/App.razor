@@ -12,7 +12,8 @@
     <div id="preferences"/>
     @* fetches the videos; the server replaces it with another like it whenever they have changed *@
     <div id="update-videos" hx-get="/videos" hx-trigger="load" />
-    <div class="flex flex-col h-screen">
+    @* dvh and not vh (h-screen): a phone's browser counts the room under its address bar in vh, which put the strip out of sight *@
+    <div class="flex flex-col h-dvh">
     <div class="relative flex flex-col lg:flex-row flex-1 min-h-0">
         @* The pages, a button each, the one that is showing marked (see #sidebar in extras.css).
            From lg up it is a rail down the side, with the settings at its foot. Below it, as on a
