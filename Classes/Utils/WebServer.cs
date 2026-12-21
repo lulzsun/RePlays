@@ -147,19 +147,6 @@ namespace RePlays.Classes.Utils {
                         routes.MapGet("clips", RenderIndexHtml);
                         routes.MapGet("player/{*path}", RenderIndexHtml);
 
-                        // Retrieve video metadata (returns json)
-                        routes.MapGet("metadata/{*path}", async context => {
-                            var videoPath = "/" + context.GetRouteValue("path") ?? "";
-                            var metadata = Functions.GetMetadata(Path.Join(Functions.GetPlaysFolder(), videoPath));
-                            if (metadata == null) {
-                                context.Response.StatusCode = StatusCodes.Status404NotFound;
-                                return;
-                            }
-                            var json = JsonSerializer.Serialize(metadata);
-                            context.Response.ContentType = "application/json";
-                            await context.Response.WriteAsync($"{json}");
-                        });
-
                         // The interface names a video by its path inside the plays folder
                         // ("Game/2024_01_01_12_00_00-ses.mp4"). Resolves that to the file, or to null
                         // when it does not name an existing file in there.
@@ -262,6 +249,73 @@ namespace RePlays.Classes.Utils {
                                 UploadService.Upload(destination, title, filePath, Path.GetFileName(Path.GetDirectoryName(filePath)), form["makePublic"] == "on");
                             }
                             await Respond(context);
+                        });
+
+                        // The clips on the editor's timeline, as json: [{ start, duration }] in seconds
+                        routes.MapPost("videos/clips", async context => {
+                            var form = await context.Request.ReadFormAsync();
+                            var filePath = ResolveVideo(form["video"]);
+                            ClipSegment[] clipSegments = [];
+                            try {
+                                clipSegments = JsonSerializer.Deserialize<ClipSegment[]>(form["clipSegments"].ToString()) ?? [];
+                            }
+                            catch (JsonException ex) {
+                                Logger.WriteLine($"Could not read clip segments: {ex.Message}");
+                            }
+                            if (filePath == null || clipSegments.Length == 0 || clipSegments.Any(c => c.start < 0 || c.duration <= 0)) {
+                                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                                return;
+                            }
+
+                            // rendering can take minutes, so it carries on after the response and
+                            // reports back through its toast and a modal
+                            var game = Path.GetFileName(Path.GetDirectoryName(filePath));
+                            var videoPath = Path.GetRelativePath(Functions.GetPlaysFolder(), filePath);
+                            _ = Task.Run(() => {
+                                if (Functions.CreateClip(game, videoPath, clipSegments) == null) {
+                                    DisplayModal("Failed to create clip", "Error", "warning");
+                                }
+                                else {
+                                    DisplayModal("Successfully created clip", "Success", "success");
+                                    UpdateVideos();
+                                }
+                            });
+                            await Respond(context);
+                        });
+
+                        // The parts of the player that come from the video rather than from the
+                        // browser: its bookmarks, and what can be done with it
+                        async Task RenderPlayer(HttpContext context, string video) {
+                            video = (video ?? "").Replace('\\', '/').TrimStart('/');
+                            if (ResolveVideo(video) == null) {
+                                context.Response.StatusCode = StatusCodes.Status404NotFound;
+                                return;
+                            }
+                            var parameters = new Dictionary<string, object?> { [nameof(video)] = video };
+                            await Respond(context, HtmlRendererFactory.RenderHtmlAsync<PlayerPage>(ParameterView.FromDictionary(parameters)).Result);
+                        }
+
+                        routes.MapGet("videos/player", context => RenderPlayer(context, context.Request.Query["video"]));
+
+                        routes.MapPost("videos/bookmarks", async context => {
+                            var form = await context.Request.ReadFormAsync();
+                            var filePath = ResolveVideo(form["video"]);
+                            if (filePath != null && double.TryParse(form["time"], NumberStyles.Float, CultureInfo.InvariantCulture, out var time) && time >= 0) {
+                                Functions.UpdateMetadata(filePath, metadata => {
+                                    metadata.bookmarks.Add(new Bookmark { type = Bookmark.BookmarkType.Manual, time = time });
+                                });
+                            }
+                            await RenderPlayer(context, form["video"]);
+                        });
+
+                        routes.MapDelete("videos/bookmarks", async context => {
+                            var filePath = ResolveVideo(context.Request.Query["video"]);
+                            if (filePath != null && int.TryParse(context.Request.Query["index"], out var index)) {
+                                Functions.UpdateMetadata(filePath, metadata => {
+                                    if (index >= 0 && index < metadata.bookmarks.Count) metadata.bookmarks.RemoveAt(index);
+                                });
+                            }
+                            await RenderPlayer(context, context.Request.Query["video"]);
                         });
 
                         routes.MapPost("recording/stop", async context => {

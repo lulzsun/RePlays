@@ -1,28 +1,226 @@
-<script src="/static/js/video_editor.js"></script>
+@using System.Globalization
+@using System.IO
+@using System.Text.Json
+@using RePlays.Services
+@using static RePlays.Utils.Functions;
 
-<div class="h-full flex flex-col">
-    <div class="relative flex w-full h-full bg-black justify-center cursor-pointer" onclick="videoElement.paused ? videoElement.play() : videoElement.pause()">
-        <video class="absolute h-full" src="" ontimeupdate="handleVideoPlaying()"></video>
+@code {
+    /// <summary>
+    ///  The video being played, as its path inside the plays folder. Without one this renders the
+    ///  player itself; with one, only the parts of it that come from that video (its bookmarks and
+    ///  what can be done with it), as out-of-band swaps into the player.
+    /// </summary>
+    [Parameter]
+    public string video { get; set; }
+
+    // Chromium refuses rates below 0.0625x, so that is what the ".05x" option really plays at
+    static readonly double[] playbackRates = [0.0625, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 4];
+
+    static string FormatPlaybackRate(double rate) =>
+        (rate == 0.0625 ? ".05" : rate.ToString(CultureInfo.InvariantCulture).TrimStart('0')) + "x";
+
+    // what is drawn on a bookmark's flag, by what the bookmark marks
+    static readonly Dictionary<Bookmark.BookmarkType, string> bookmarkIcons = new() {
+        { Bookmark.BookmarkType.Manual, "M 11.007812 2.824219 L 3.992188 2.824219 C 3.21875 2.824219 2.597656 3.433594 2.597656 4.1875 L 2.589844 15.070312 L 7.5 13.027344 L 12.410156 15.070312 L 12.410156 4.1875 C 12.410156 3.433594 11.78125 2.824219 11.007812 2.824219 Z M 11.007812 2.824219" },
+        { Bookmark.BookmarkType.Kill, "M 4.203125 9.710938 L 6.554688 11.992188 L 5.613281 12.90625 L 6.558594 13.820312 L 5.617188 14.734375 L 3.96875 13.136719 L 2.082031 14.964844 L 1.140625 14.050781 L 3.023438 12.222656 L 1.375 10.625 L 2.316406 9.710938 L 3.261719 10.621094 Z M 1.503906 2.984375 L 3.867188 2.988281 L 11.738281 10.625 L 12.683594 9.710938 L 13.625 10.625 L 11.976562 12.222656 L 13.859375 14.050781 L 12.917969 14.964844 L 11.03125 13.136719 L 9.382812 14.734375 L 8.441406 13.820312 L 9.382812 12.90625 L 1.507812 5.265625 Z M 11.136719 2.984375 L 13.496094 2.988281 L 13.496094 5.265625 L 10.796875 7.882812 L 8.441406 5.597656 Z M 11.136719 2.984375" },
+        { Bookmark.BookmarkType.Death, "M 5.394531 1.199219 C 4.113281 1.484375 3.367188 1.800781 2.523438 2.421875 C 1.011719 3.558594 0.214844 5.386719 0.371094 7.414062 C 0.464844 8.582031 1.058594 10.320312 1.277344 10.109375 C 1.355469 10.03125 1.554688 9.59375 1.710938 9.140625 C 1.882812 8.6875 2.101562 8.324219 2.226562 8.324219 C 2.570312 8.324219 2.429688 9.214844 1.898438 10.304688 C 1.632812 10.847656 1.414062 11.46875 1.414062 11.652344 C 1.414062 12.164062 2.101562 12.875 2.976562 13.253906 C 3.664062 13.558594 3.753906 13.648438 3.753906 14.058594 C 3.753906 14.722656 4.238281 15.402344 4.941406 15.75 C 5.832031 16.175781 9.167969 16.175781 10.058594 15.75 C 10.757812 15.402344 11.242188 14.722656 11.242188 14.058594 C 11.242188 13.648438 11.335938 13.558594 12.023438 13.253906 C 12.898438 12.875 13.582031 12.164062 13.582031 11.652344 C 13.582031 11.46875 13.363281 10.847656 13.097656 10.304688 C 12.585938 9.214844 12.429688 8.324219 12.773438 8.324219 C 12.882812 8.324219 13.097656 8.6875 13.253906 9.125 C 13.410156 9.5625 13.613281 10.003906 13.707031 10.09375 C 13.941406 10.320312 14.535156 8.640625 14.628906 7.414062 C 14.847656 4.570312 13.253906 2.285156 10.449219 1.425781 C 9.152344 1.015625 6.671875 0.910156 5.394531 1.199219 Z M 6.078125 8.15625 C 7.640625 8.941406 6.734375 11.425781 4.894531 11.425781 C 3.632812 11.425781 3.101562 10.410156 3.664062 9.09375 C 4.097656 8.082031 5.128906 7.6875 6.078125 8.15625 Z M 10.695312 8.277344 C 11.585938 8.957031 11.835938 10.410156 11.164062 11.046875 C 10.136719 12.058594 8.109375 11.015625 8.125 9.503906 C 8.140625 8.21875 9.667969 7.492188 10.695312 8.277344 Z M 8.046875 12.074219 C 8.265625 12.4375 8.433594 12.847656 8.433594 12.996094 C 8.433594 13.375 7.953125 13.480469 7.71875 13.164062 C 7.5 12.890625 7.5 12.890625 7.28125 13.164062 C 7.046875 13.480469 6.5625 13.375 6.5625 12.996094 C 6.5625 12.664062 7.3125 11.425781 7.5 11.425781 C 7.578125 11.425781 7.828125 11.726562 8.046875 12.074219 Z M 8.046875 12.074219" },
+        { Bookmark.BookmarkType.Assist, "M2 5.5a3.5 3.5 0 1 1 5.898 2.549 5.508 5.508 0 0 1 3.034 4.084.75.75 0 1 1-1.482.235 4 4 0 0 0-7.9 0 .75.75 0 0 1-1.482-.236A5.507 5.507 0 0 1 3.102 8.05 3.493 3.493 0 0 1 2 5.5ZM11 4a3.001 3.001 0 0 1 2.22 5.018 5.01 5.01 0 0 1 2.56 3.012.749.749 0 0 1-.885.954.752.752 0 0 1-.549-.514 3.507 3.507 0 0 0-2.522-2.372.75.75 0 0 1-.574-.73v-.352a.75.75 0 0 1 .416-.672A1.5 1.5 0 0 0 11 5.5.75.75 0 0 1 11 4Zm-5.5-.5a2 2 0 1 0-.001 3.999A2 2 0 0 0 5.5 3.5Z" },
+    };
+}
+
+@if (video == null) {
+    <script src="/static/js/video_editor.js"></script>
+    <script>
+        $sn.add('player', {
+            id: 'player',
+            selector: '#player-page .focusable'
+        });
+    </script>
+
+    @* data-playing / data-playing-clips follow the video, and the buttons below pick their icon by them.
+       A control that the mouse clicked gives the keyboard back, so that space and the arrows keep
+       meaning play and seek; the menus and the slider are left alone, as they are still in use. *@
+    <div id="playerElement" class="group h-full flex flex-col"
+         onwheel="zoom(event.deltaY < 0 ? 1 : -1);"
+         onclick="if (event.detail > 0 && !document.activeElement.closest('summary, input')) document.activeElement.blur();">
+        <div class="relative flex w-full h-full min-h-0 bg-black justify-center overflow-hidden cursor-pointer" onclick="videoElement.paused ? videoElement.play() : videoElement.pause()">
+            <video class="absolute h-full w-full"
+                   ontimeupdate="handleVideoPlaying()" onloadedmetadata="handleVideoPlaying()"
+                   onplay="playerElement.dataset.playing = '';"
+                   onpause="delete playerElement.dataset.playing; stopClips();"></video>
+        </div>
+        <div class="flex flex-initial h-20 grid grid-flow-row">
+            <div id="timelineElement"
+                 class="w-full h-full overflow-x-scroll overflow-y-hidden bg-base-300">
+                <div style="height: 1.1rem;"
+                     class="inline-block mx-1.5 grid grid-flow-col bg-base-300 border-base-content/20 border-l-2">
+                    <div class="border-base-content/20 border-r-2" />
+                    <div class="border-base-content/20 border-r-2" />
+                    <div class="border-base-content/20 border-r-2" />
+                    <div class="border-base-content/20 border-r-2" />
+                    <div class="border-base-content/20 border-r-2" />
+                    <div class="border-base-content/20 border-r-2" />
+                </div>
+                @* Holds the seek bar, the clips (which only exist in the browser until they are saved,
+                   so the script places them) and the bookmarks (which are the video's, so the server does) *@
+                <div id="seekWindowElement"
+                     style="height: 45px;"
+                     class="inline-block mx-1.5 relative bg-base-content/20">
+                    <div id="seekBarElement"
+                         style="width: 6px; left: -3px;"
+                         class='z-30 absolute bg-red-500 rounded-lg h-full cursor-ew-resize' />
+                    <div id="bookmarksElement" />
+                </div>
+            </div>
+        </div>
+
+        <div class="flex flex-initial items-start justify-between gap-2 px-1.5 pb-1">
+            <div class="join">
+                <button class="btn btn-sm join-item focusable" onclick="videoElement.paused ? videoElement.play() : videoElement.pause()"
+                        hx-t-title="player.playPause" hx-ext="i18n">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="group-data-[playing]:hidden" viewBox="0 0 16 16">
+                        <path d="m11.596 8.697-6.363 3.692c-.54.313-1.233-.066-1.233-.697V4.308c0-.63.692-1.01 1.233-.696l6.363 3.692a.802.802 0 0 1 0 1.393z" />
+                    </svg>
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="hidden group-data-[playing]:inline" viewBox="0 0 16 16">
+                        <path d="M5.5 3.5A1.5 1.5 0 0 1 7 5v6a1.5 1.5 0 0 1-3 0V5a1.5 1.5 0 0 1 1.5-1.5zm5 0A1.5 1.5 0 0 1 12 5v6a1.5 1.5 0 0 1-3 0V5a1.5 1.5 0 0 1 1.5-1.5z" />
+                    </svg>
+                </button>
+                <button class="btn btn-sm join-item focusable" onclick="videoElement.currentTime -= 5;"
+                        hx-t-title="player.rewind" hx-ext="i18n">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+                        <path fill-rule="evenodd" d="M8 3a5 5 0 1 1-4.546 2.914.5.5 0 0 0-.908-.417A6 6 0 1 0 8 2v1z" />
+                        <path d="M8 4.466V.534a.25.25 0 0 0-.41-.192L5.23 2.308a.25.25 0 0 0 0 .384l2.36 1.966A.25.25 0 0 0 8 4.466z" />
+                    </svg>
+                </button>
+                <details class="dropdown dropdown-top join-item"
+                         onfocusout="setTimeout(() => { if (!this.contains(document.activeElement)) this.open = false; });">
+                    <summary id="playbackRateElement" class="btn btn-sm join-item rounded-none focusable" hx-t-title="player.speed" hx-ext="i18n">@FormatPlaybackRate(1)</summary>
+                    <ul class="dropdown-content menu z-40 w-max mb-1 p-2 shadow bg-base-200 rounded-box" onclick="this.closest('details').open = false;">
+                        @foreach (var rate in playbackRates) {
+                            <li><button class="focusable" value="@rate.ToString(CultureInfo.InvariantCulture)" onclick="setPlaybackRate(this);">@FormatPlaybackRate(rate)</button></li>
+                        }
+                    </ul>
+                </details>
+                <details class="dropdown dropdown-top join-item"
+                         onfocusout="setTimeout(() => { if (!this.contains(document.activeElement)) this.open = false; });">
+                    <summary class="btn btn-sm join-item rounded-none focusable" hx-t-title="player.volume" hx-ext="i18n">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+                            <path d="M11.536 14.01A8.473 8.473 0 0 0 14.026 8a8.473 8.473 0 0 0-2.49-6.01l-.708.707A7.476 7.476 0 0 1 13.025 8c0 2.071-.84 3.946-2.197 5.303l.708.707z" />
+                            <path d="M10.121 12.596A6.48 6.48 0 0 0 12.025 8a6.48 6.48 0 0 0-1.904-4.596l-.707.707A5.483 5.483 0 0 1 11.025 8a5.483 5.483 0 0 1-1.61 3.89l.706.706z" />
+                            <path d="M8.707 11.182A4.486 4.486 0 0 0 10.025 8a4.486 4.486 0 0 0-1.318-3.182L8 5.525A3.489 3.489 0 0 1 9.025 8 3.49 3.49 0 0 1 8 10.475l.707.707zM6.717 3.55A.5.5 0 0 1 7 4v8a.5.5 0 0 1-.812.39L3.825 10.5H1.5A.5.5 0 0 1 1 10V6a.5.5 0 0 1 .5-.5h2.325l2.363-1.89a.5.5 0 0 1 .529-.06z" />
+                        </svg>
+                    </summary>
+                    <div class="dropdown-content z-40 mb-1 p-3 shadow bg-base-200 rounded-box">
+                        @* left and right belong to the slider here, not to moving the focus *@
+                        <input type="range" min="0" max="100" step="1" value="100" class="range range-xs w-32 focusable"
+                               oninput="videoElement.volume = this.value / 100;"
+                               onkeydown="if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') event.stopPropagation();" />
+                    </div>
+                </details>
+                <span id="timeElement" class="btn btn-sm join-item no-animation pointer-events-none">00:00 / 00:00</span>
+            </div>
+
+            @* only there while the timeline has clips on it *@
+            <div id="clipControlsElement" class="join hidden">
+                <button class="btn btn-sm join-item focusable" onclick="playClips();" hx-t-title="player.clips.play" hx-ext="i18n">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="group-data-[playing-clips]:hidden" viewBox="0 0 16 16">
+                        <path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14zm0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16z" />
+                        <path d="M6.271 5.055a.5.5 0 0 1 .52.038l3.5 2.5a.5.5 0 0 1 0 .814l-3.5 2.5A.5.5 0 0 1 6 10.5v-5a.5.5 0 0 1 .271-.445z" />
+                    </svg>
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="hidden group-data-[playing-clips]:inline" viewBox="0 0 16 16">
+                        <path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14zm0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16z" />
+                        <path d="M5 6.5A1.5 1.5 0 0 1 6.5 5h3A1.5 1.5 0 0 1 11 6.5v3A1.5 1.5 0 0 1 9.5 11h-3A1.5 1.5 0 0 1 5 9.5v-3z" />
+                    </svg>
+                    <span id="clipsLabelElement" />
+                </button>
+                @* the clips are the script's to describe: where each starts and how long it runs, in seconds *@
+                <button class="btn btn-sm join-item focusable" hx-post="/videos/clips" hx-swap="none"
+                        hx-vals="js:{video: videoPath, clipSegments: JSON.stringify(getClipSegments())}"
+                        hx-t-title="player.clips.save" hx-ext="i18n">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+                        <path d="M2 1a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1H9.5a1 1 0 0 0-1 1v4.5h2a.5.5 0 0 1 .354.854l-2.5 2.5a.5.5 0 0 1-.708 0l-2.5-2.5A.5.5 0 0 1 5.5 6.5h2V2a2 2 0 0 1 2-2H14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V2a2 2 0 0 1 2-2h2.5a.5.5 0 0 1 0 1H2z" />
+                    </svg>
+                </button>
+            </div>
+
+            <div class="join">
+                <button class="btn btn-sm join-item focusable" hx-post="/videos/bookmarks" hx-swap="none"
+                        hx-vals="js:{video: videoPath, time: videoElement.currentTime}"
+                        hx-t-title="player.bookmark" hx-ext="i18n">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 24 24">
+                        <path d="M19.5,7V20a1.5,1.5,0,0,1-2.354,1.233l-4.863-3.367a.5.5,0,0,0-.57,0L6.854,21.231A1.5,1.5,0,0,1,4.5,20V7A4.505,4.505,0,0,1,9,2.5h6A4.505,4.505,0,0,1,19.5,7Z" />
+                    </svg>
+                </button>
+                <span id="videoActionsElement" class="join-item contents" />
+                <button class="btn btn-sm join-item focusable" onclick="zoom(-1);" hx-t-title="player.zoom.out" hx-ext="i18n">-</button>
+                <span id="zoomElement" class="btn btn-sm join-item no-animation pointer-events-none">100%</span>
+                <button class="btn btn-sm join-item focusable" onclick="zoom(1);" hx-t-title="player.zoom.in" hx-ext="i18n">+</button>
+            </div>
+        </div>
+
+        @* a clip on the timeline: dragged by its body, resized by its edges *@
+        <template id="clipTemplate">
+            <div style="z-index: 1;" class="clip grid grid-flow-col absolute bg-blue-400/70 border border-blue-500 rounded-lg h-full cursor-grab active:cursor-grabbing">
+                <div data-side="left" class="h-full w-full">
+                    <div class="h-full w-2 -ml-0.5 cursor-col-resize"></div>
+                </div>
+                <div data-side="right" class="h-full w-full flex justify-end">
+                    <div class="h-full w-2 -mr-0.5 cursor-col-resize"></div>
+                </div>
+            </div>
+        </template>
+
+        @* opened by a right click on a clip or a bookmark, which is what Delete then applies to *@
+        <ul id="contextMenuElement" class="menu hidden fixed z-50 w-max p-2 shadow bg-base-200 rounded-box">
+            <li><button onclick="deleteContextTarget();" hx-t="player.delete" hx-ext="i18n" /></li>
+        </ul>
     </div>
-    <div class="flex flex-initial h-20 grid grid-flow-row">
-		<div id="timelineElement"
-             class="w-full h-full overflow-x-scroll overflow-y-hidden bg-gray-700">
-            <div style="height: 1.1rem;"
-                 class="inline-block mx-1.5 grid grid-flow-col bg-gray-700 border-gray-600 border-l-2">
-                <div class="border-gray-600 border-r-2" />
-                <div class="border-gray-600 border-r-2" />
-                <div class="border-gray-600 border-r-2" />
-                <div class="border-gray-600 border-r-2" />
-                <div class="border-gray-600 border-r-2" />
-                <div class="border-gray-600 border-r-2" />
-            </div>
-            <div id="seekWindowElement"
-                 style="height: 45px;"
-                 class="inline-block mx-1.5 relative bg-gray-600">
-                <div id="seekBarElement"
-                     style="width: 6px; left: -3px;"
-                     class='z-30 absolute bg-red-500 rounded-lg h-full cursor-ew-resize' />
-            </div>
-		</div>
-	</div>
-</div>
+}
+else {
+    var metadata = GetMetadata(Path.Join(GetPlaysFolder(), video));
+    var duration = metadata?.duration ?? 0;
+    var isClip = Path.GetFileNameWithoutExtension(video).EndsWith("-clp");
+
+    @* the framerate rides along for the script's frame-by-frame stepping *@
+    <div id="bookmarksElement" hx-swap-oob="true" data-fps="@((metadata?.fps ?? 0).ToString(CultureInfo.InvariantCulture))">
+        @if (duration > 0) {
+            @foreach (var (bookmark, index) in metadata.bookmarks.Select((bookmark, index) => (bookmark, index))) {
+                @* a click seeks to it; the context menu's Delete raises the event that removes it *@
+                <div style="z-index: 1; width: 5px; left: @((Math.Clamp(bookmark.time / duration, 0, 1) * 100).ToString("0.####", CultureInfo.InvariantCulture))%;"
+                     class="bookmark absolute rounded-lg h-full bg-yellow-400 cursor-pointer"
+                     onclick="videoElement.currentTime = @bookmark.time.ToString(CultureInfo.InvariantCulture);"
+                     hx-delete="@($"/videos/bookmarks?video={Uri.EscapeDataString(video)}&index={index}")" hx-trigger="delete" hx-swap="none">
+                    <svg xmlns="http://www.w3.org/2000/svg" style="margin-left: -5px; margin-top: -18px;" width="15px" height="30px">
+                        <path fill="#f9cc14" d="M.91.797h13.149c.504 0 .91.363.91.808v13.086c0 .445-.406.809-.91.809H.91c-.504 0-.91-.364-.91-.809V1.605c0-.445.406-.808.91-.808Z" />
+                        <path fill="#f9cc14" d="M7.32 28.2c.118.21.235.21.352 0l7.242-13.11c.113-.211.055-.313-.176-.313H.219c-.235 0-.293.102-.176.313Z" />
+                        <path fill="#000" d="@bookmarkIcons[bookmark.type]" />
+                    </svg>
+                </div>
+            }
+        }
+    </div>
+
+    <span id="videoActionsElement" hx-swap-oob="innerHTML">
+        @if (isClip) {
+            <button class="btn btn-sm btn-info join-item rounded-none focusable" hx-get="/videos/upload" hx-swap="none"
+                    hx-vals="@JsonSerializer.Serialize(new { video })"
+                    hx-t-title="player.upload" hx-ext="i18n">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+                    <path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z" />
+                    <path d="M7.646 1.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1-.708.708L8.5 2.707V11.5a.5.5 0 0 1-1 0V2.707L5.354 4.854a.5.5 0 1 1-.708-.708l3-3z" />
+                </svg>
+            </button>
+        }
+        else {
+            <button class="btn btn-sm join-item rounded-none focusable" onclick="addClip();"
+                    hx-t-title="player.clip" hx-ext="i18n">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+                    <path d="M3.5 3.5c-.614-.884-.074-1.962.858-2.5L8 7.226 11.642 1c.932.538 1.472 1.616.858 2.5L8.81 8.61l1.556 2.661a2.5 2.5 0 1 1-.794.637L8 9.73l-1.572 2.177a2.5 2.5 0 1 1-.794-.637L7.19 8.61 3.5 3.5zm2.5 10a1.5 1.5 0 1 0-3 0 1.5 1.5 0 0 0 3 0zm7 0a1.5 1.5 0 1 0-3 0 1.5 1.5 0 0 0 3 0z" />
+                </svg>
+            </button>
+        }
+    </span>
+    <script>
+        if (window.$sn !== undefined) $sn.makeFocusable();
+    </script>
+}
