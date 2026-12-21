@@ -16,6 +16,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Text;
 using System.Threading;
@@ -29,6 +30,8 @@ namespace RePlays.Classes.Utils {
     public static class WebServer {
         static IWebHost server;
         static bool isRunning;
+        static bool isRestarting;
+        static CancellationTokenSource restarting = new();
         static List<WebSocket> activeSockets = [];
         /// <summary>
         /// Where the static assets are served from. Razor pages use it to enumerate shipped assets
@@ -47,19 +50,59 @@ namespace RePlays.Classes.Utils {
                 .Order()];
         }
 
-        // Hosts a browser may address this server by: localhost, this machine's name, or a plain
-        // ip address. A name can be rebound to this machine by whoever owns it, an address cannot.
+        // Hosts a browser may address this server by: localhost, this machine's name, the name it
+        // answers to over mdns, or a plain ip address. A name can be rebound to this machine by whoever owns it, an address cannot.
         static bool IsAllowedHost(string host) {
             if (string.IsNullOrEmpty(host)) return false;
             if (host.Equals("localhost", StringComparison.OrdinalIgnoreCase)) return true;
             if (host.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase)) return true;
+            if (host.Equals(MdnsResponder.HostName, StringComparison.OrdinalIgnoreCase)) return true;
             return IPAddress.TryParse(host.Trim('[', ']'), out _);
+        }
+
+        public const int Port = 3001;
+        /// <summary>
+        /// Whether the server also listens on port 80, where a name needs no port after it.
+        /// </summary>
+        public static bool OnDefaultPort { get; private set; }
+
+        static bool IsPortFree(int port) {
+            try {
+                var listener = TcpListener.Create(port);
+                listener.Start();
+                listener.Stop();
+                return true;
+            }
+            catch (SocketException) {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// The address other devices on the network reach this machine by, or null without a network.
+        /// </summary>
+        public static string GetLanAddress() {
+            try {
+                // connecting a udp socket sends nothing, it only has the system pick the outgoing interface
+                using Socket socket = new(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+                socket.Connect("192.0.2.1", 9);
+                return (socket.LocalEndPoint as IPEndPoint)?.Address.ToString();
+            }
+            catch (SocketException) {
+                return null;
+            }
         }
 
         public static void Start() {
             if (isRunning) {
                 return;
             }
+            // only listens beyond this machine when the user asked for it
+            var lanAccess = SettingsService.Settings.generalSettings.lanAccess;
+            var urls = $"http://{(lanAccess ? "*" : "localhost")}:{Port}/";
+            // port 80 is often taken by something else (or not ours to take), so it is a bonus
+            OnDefaultPort = lanAccess && IsPortFree(80);
+            if (OnDefaultPort) urls += ";http://*:80/";
 #if RELEASE
             string webRootDir = Path.Join(Functions.GetStartupPath(), "/wwwroot/");
 #else
@@ -68,7 +111,7 @@ namespace RePlays.Classes.Utils {
             if (!Path.Exists(webRootDir)) webRootDir = Functions.GetPlaysFolder();
             WebRootDirectory = webRootDir;
 
-            server = WebHost.CreateDefaultBuilder(["--urls=http://localhost:3001/"])
+            server = WebHost.CreateDefaultBuilder([$"--urls={urls}"])
                 .ConfigureServices(services => {
                     services.AddRouting();
                 })
@@ -111,7 +154,12 @@ namespace RePlays.Classes.Utils {
                             // browsers do not hold websockets to the same-origin policy, so without
                             // this any site the user visits could listen in on what is pushed
                             var origin = context.Request.Headers["Origin"].ToString();
-                            if (origin != "" && origin != "http://localhost:3001") {
+                            if (isRestarting) {
+                                context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                                return;
+                            }
+                            // (the host was checked above, so same-origin is enough)
+                            if (origin != "" && origin != $"http://{context.Request.Host}") {
                                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
                                 return;
                             }
@@ -393,6 +441,7 @@ namespace RePlays.Classes.Utils {
                             }
                             // passwords are part of the upload settings, so they are kept out of the log
                             Logger.WriteLine(requestBody.Contains("password") ? "{Settings with a password are not logged}" : requestBody);
+                            var lanAccess = SettingsService.Settings.generalSettings.lanAccess;
                             try {
                                 SettingsService.SaveSetting(requestBody);
                             }
@@ -401,6 +450,19 @@ namespace RePlays.Classes.Utils {
                                 Logger.WriteLine($"Could not save setting: {ex.Message}");
                                 context.Response.StatusCode = StatusCodes.Status400BadRequest;
                                 await context.Response.WriteAsync("Invalid setting");
+                                return;
+                            }
+
+                            if (lanAccess != SettingsService.Settings.generalSettings.lanAccess) {
+                                // decided here already, as the tab rendered below shows the address
+                                OnDefaultPort = !lanAccess && IsPortFree(80);
+                                // the server has to listen somewhere else, which it can only do
+                                // once this response is out
+                                context.Response.OnCompleted(() => {
+                                    _ = Task.Run(Restart);
+                                    return Task.CompletedTask;
+                                });
+                                await Respond(context, RenderPreferences() + RenderSettingsTab("general"));
                                 return;
                             }
 
@@ -769,20 +831,43 @@ namespace RePlays.Classes.Utils {
                 .Build();
             server.RunAsync();
             isRunning = true;
+            if (lanAccess) MdnsResponder.Start();
             Logger.WriteLine("Local web server started with WebRoot dir: " + webRootDir);
         }
 
         public static void Stop() {
+            MdnsResponder.Stop();
             server?.StopAsync();
             isRunning = false;
+        }
+
+        static async Task Restart() {
+            // open websockets would hold the shutdown until it times out, and so would the ones the
+            // interface reconnects with right away, so those are turned down until the new server is up
+            isRestarting = true;
+            restarting.Cancel();
+            restarting = new();
+            MdnsResponder.Stop();
+            try {
+                await server.StopAsync();
+                server.Dispose();
+            }
+            catch (Exception e) {
+                Logger.WriteLine($"Failed to stop local web server: {e.Message}");
+            }
+            isRunning = false;
+            isRestarting = false;
+            Start();
         }
 
         public static List<WebSocket> GetActiveSockets() {
             lock (activeSockets) return [.. activeSockets];
         }
 
-        private static async Task HandleWebSocket(HttpContext _, WebSocket webSocket) {
+        private static async Task HandleWebSocket(HttpContext context, WebSocket webSocket) {
             var buffer = new byte[1024 * 4];
+            // drops the connection itself, which aborting the websocket alone leaves open
+            using var aborting = restarting.Token.Register(context.Abort);
 
             try {
                 while (webSocket.State == WebSocketState.Open) {
@@ -797,8 +882,9 @@ namespace RePlays.Classes.Utils {
                     }
                 }
             }
-            catch (WebSocketException) {
-                // the interface went away without saying goodbye (i.e. its webview was disposed)
+            catch (Exception e) when (e is WebSocketException or OperationCanceledException or ObjectDisposedException) {
+                // the interface went away without saying goodbye (i.e. its webview was disposed),
+                // or the server is restarting
             }
             finally {
                 lock (activeSockets) activeSockets.Remove(webSocket);

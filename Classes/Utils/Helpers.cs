@@ -373,8 +373,8 @@ namespace RePlays.Utils {
                 if (!failedBefore && (video.metadata.duration == 0 || video.metadata.fps == 0)) MarkFailed(video.metadata, file);
 
                 // the interface is a page of the local web server, which cannot load file:// urls,
-                // so the videos are served to it by that same server
-                video.folder = "http://localhost:3001/";
+                // so the videos are served to it by that same server (empty: relative to the page)
+                video.folder = "";
 #if DEBUG && WINDOWS
                 if (isRePlaysWebView) video.folder = "https://videos.replays.app/";
 #endif

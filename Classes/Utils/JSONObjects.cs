@@ -117,6 +117,7 @@ namespace RePlays.Utils {
         public bool startMinimized { get { return _startMinimized; } set { _startMinimized = value; } }
         private bool _closeToTray = true;
         public bool closeToTray { get { return _closeToTray; } set { _closeToTray = value; } }
+        public bool lanAccess { get; set; }
         private string _theme = "system";
         public string theme { get { return _theme.ToLower(); } set { _theme = value; } }
         private string _update = "automatic";

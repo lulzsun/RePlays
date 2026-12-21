@@ -36,6 +36,10 @@
 
 	// "?" means the app is not running from a Squirrel install (i.e. a dev build) and "Offline"
 	// means the last check never reached GitHub; neither is a version we can update towards
+	var lanAddress = settings.lanAccess ? WebServer.GetLanAddress() : null;
+	if (lanAddress != null) lanAddress += $":{WebServer.Port}";
+	var lanName = WebServer.OnDefaultPort ? MdnsResponder.HostName : $"{MdnsResponder.HostName}:{WebServer.Port}";
+
 	var isVersioned = settings.currentVersion != "?" && settings.latestVersion != "Offline";
 	var hasUpdate = isVersioned && settings.currentVersion != settings.latestVersion;
 }
@@ -48,6 +52,21 @@
 	<Toggle name="generalSettings[launchStartup]" label="settings.general.launchStartup" value="@settings.launchStartup" />
 	<Toggle name="generalSettings[startMinimized]" label="settings.general.startMinimized" value="@settings.startMinimized" />
 	<Toggle name="generalSettings[closeToTray]" label="settings.general.closeToTray" hint="settings.general.closeToTray.hint" value="@settings.closeToTray" />
+	<Toggle name="generalSettings[lanAccess]" label="settings.general.lanAccess" hint="settings.general.lanAccess.hint" value="@settings.lanAccess" />
+	@if (settings.lanAccess) {
+		<div class="label">
+			<span class="label-text font-semibold" hx-t="settings.general.lanAccess.address" hx-ext="i18n" />
+			@if (lanAddress != null) {
+				<span class="flex flex-col items-end">
+					<a class="link label-text focusable" href="http://@lanName" target="_blank" rel="noopener">@lanName</a>
+					<a class="link label-text focusable" href="http://@lanAddress" target="_blank" rel="noopener">@lanAddress</a>
+				</span>
+			}
+			else {
+				<span class="label-text" hx-t="settings.general.lanAccess.unavailable" hx-ext="i18n" />
+			}
+		</div>
+	}
 
 	@* Appearance *@
 	<h2 class="label-text font-bold pt-4 pb-1" hx-t="settings.general.appearance" hx-ext="i18n" />
