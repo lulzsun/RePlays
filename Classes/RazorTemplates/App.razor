@@ -1,4 +1,8 @@
-﻿<div hx-swap-oob="innerHTML:body">
+﻿@{
+    var padButton = "flex h-6 w-6 items-center justify-center rounded-full bg-base-content text-base-100 text-xs font-bold";
+}
+
+<div hx-swap-oob="innerHTML:body">
     <div hx-ext="ws" ws-connect="/ws"/>
     <div id="modal-container"/>
     @* the server fills this in with the theme and language to use, now and whenever they change *@
@@ -71,14 +75,30 @@
             <path d="M6.5 11h3M8 9.5v3M15.5 10.5h.01M17.5 12.5h.01" />
         </svg>
         <div class="flex items-center gap-8 text-lg">
+            @* these three are for the video that has the focus *@
+            <span class="album items-center gap-2">
+                <kbd data-input="keys" class="kbd kbd-sm">F</kbd>
+                <span data-input="pad" class="@padButton">Y</span>
+                <span hx-t="controls.filter" hx-ext="i18n" />
+            </span>
+            <span class="album items-center gap-2">
+                <kbd data-input="keys" class="kbd kbd-sm">S</kbd>
+                <span data-input="pad" class="@padButton">X</span>
+                <span hx-t="controls.select" hx-ext="i18n" />
+            </span>
+            <span class="album items-center gap-2">
+                <kbd data-input="keys" class="kbd kbd-sm">O</kbd>
+                <span data-input="pad" class="@padButton">+</span>
+                <span hx-t="controls.options" hx-ext="i18n" />
+            </span>
             <span class="back items-center gap-2">
                 <kbd data-input="keys" class="kbd kbd-sm">Esc</kbd>
-                <span data-input="pad" class="flex h-6 w-6 items-center justify-center rounded-full bg-base-content text-base-100 text-xs font-bold">B</span>
+                <span data-input="pad" class="@padButton">B</span>
                 <span hx-t="controls.back" hx-ext="i18n" />
             </span>
             <span class="flex items-center gap-2">
                 <kbd data-input="keys" class="kbd kbd-sm">Enter</kbd>
-                <span data-input="pad" class="flex h-6 w-6 items-center justify-center rounded-full bg-base-content text-base-100 text-xs font-bold">A</span>
+                <span data-input="pad" class="@padButton">A</span>
                 <span hx-t="controls.ok" hx-ext="i18n" />
             </span>
         </div>

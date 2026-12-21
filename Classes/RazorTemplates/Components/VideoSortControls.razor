@@ -17,6 +17,8 @@
 	string hx_vals = "js:{game: (() => document.getElementById('" + type + "-game').value)(), sortBy: (() => document.getElementById('" + type + "-sortBy').value)()}";
 	// the values are what the server filters by, so only what is shown gets translated
 	var sorts = new[] { "Latest", "Oldest", "Largest", "Smallest" };
+	// an entry of the options sheet, which looks like one of a Dropdown's sheet
+	var entry = "flex w-full items-center px-4 py-3 text-left border-b border-base-content/20 focusable";
 }
 
 <div id="@(type + "SortControls")" class="flex justify-between px-4">
@@ -55,4 +57,21 @@
 			</svg>
 		</button>
 	</div>
+	@* What a card's menu offers, for whoever gets around without a cursor: one sheet for the whole
+	   page, which is told the video as it opens (see videoAction in index.js). Any click in it
+	   closes it, an entry's included, whose request is on its way by then. *@
+	<dialog id="@(type + "-options")" class="modal modal-bottom" onclick="this.close();">
+		<div class="modal-box flex flex-col rounded-none px-6 pt-0 pb-6">
+			<h3 class="shrink-0 py-4 text-lg border-b border-base-content/20 truncate" />
+			<input type="hidden" name="video" />
+			<ul class="w-full max-w-xl mx-auto mt-3 p-1" hx-include="@($"#{type}-options input")" hx-swap="none">
+				<li><button type="button" class="@entry" hx-get="/videos/compress" hx-t="videos.card.compress" hx-ext="i18n" /></li>
+				@if (type == "clips") {
+					<li><button type="button" class="@entry" hx-get="/videos/upload" hx-t="videos.card.upload" hx-ext="i18n" /></li>
+				}
+				<li><button type="button" class="@entry" hx-post="/videos/show" hx-t="videos.card.showInFolder" hx-ext="i18n" /></li>
+				<li><button type="button" class="@entry" hx-post="/videos/delete" hx-t="videos.card.delete" hx-ext="i18n" /></li>
+			</ul>
+		</div>
+	</dialog>
 </div>

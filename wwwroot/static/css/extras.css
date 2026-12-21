@@ -75,11 +75,17 @@ html[data-input=pad] #controls [data-input=keys] {
 }
 
 /* Back is only offered while there is something to leave: the same things goBack() looks for */
-#controls .back {
+#controls .back,
+#controls .album {
     display: none;
 }
 
-body:has(dialog[open], details.dropdown[open], #settings-nav:checked, #player-nav:checked) #controls .back {
+body:has(dialog[open], details.dropdown[open], #settings-nav:checked, #player-nav:checked, input[name=page-tabs]:checked + [role=tabpanel] input[name=video]:checked) #controls .back {
+    display: flex;
+}
+
+/* a video card has buttons of its own, which are offered while one has the focus (index.js says when) */
+html[data-on-video] #controls .album {
     display: flex;
 }
 

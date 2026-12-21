@@ -173,6 +173,9 @@
     "delete": "Supprimer"
   },
   "controls": {
+    "filter": "Filtrer",
+    "select": "Sélectionner",
+    "options": "Options",
     "back": "Retour",
     "ok": "OK"
   },

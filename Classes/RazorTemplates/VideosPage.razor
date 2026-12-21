@@ -38,6 +38,9 @@
 					}
 				});
 				$sn.makeFocusable();
+				// someone getting around without a cursor was on a card that this has just replaced
+				if (document.documentElement.dataset.input !== 'pointer' && document.activeElement === document.body
+					&& document.getElementById('@(type)-nav').checked) $sn.focus('@(type)List');
 			</script>
 			<div class="flex flex-col h-full">
 				<header class="py-5 bg-base-300">

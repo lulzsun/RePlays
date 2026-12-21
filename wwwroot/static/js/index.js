@@ -5,6 +5,16 @@ function setInputMode(mode) {
   if (document.documentElement.dataset.input !== mode) document.documentElement.dataset.input = mode;
 }
 
+// Whether a video card has the focus, for the footer to offer the card's own buttons. The
+// stylesheet could tell with :has(:focus), at the price described at the top of extras.css.
+for (const type of ['focusin', 'focusout']) {
+  document.addEventListener(type, function (e) {
+    document.documentElement.toggleAttribute('data-on-video', type === 'focusin' && e.target.closest('.video-card') !== null);
+  });
+}
+
+setInputMode('pointer');
+
 document.addEventListener('pointerdown', () => setInputMode('pointer'), true);
 
 document.addEventListener('pointermove', function (e) {
@@ -19,6 +29,10 @@ document.addEventListener('keydown', function (e) {
 
   if (e.key === 'Escape') {
     if (goBack()) e.preventDefault();
+  }
+  // the keys of a video card, which do nothing anywhere else
+  else if (!e.ctrlKey && !e.altKey && !e.metaKey && videoAction({ s: 'select', f: 'filter', o: 'options' }[e.key.toLowerCase()], 'keys')) {
+    e.preventDefault();
   }
   // OK is Enter wherever the focus is, and the browser only gives a checkbox the space bar
   else if (e.key === 'Enter' && e.target.matches('input[type=checkbox]')) {
@@ -44,7 +58,36 @@ function goBack() {
   }
   else if (document.getElementById('settings-nav').checked) hideSettings();
   else if (document.getElementById('player-nav').checked) window.history.back();
-  else return false;
+  else {
+    // on the page of videos that is showing, it lets go of the ones that are ticked
+    const type = ['sessions', 'clips'].find(type => document.getElementById(type + '-nav').checked);
+    if (document.querySelector(`#${type}List input[name=video]:checked`) === null) return false;
+    selectVideos(type, false);
+  }
+  return true;
+}
+
+// Without a cursor a video card is a single stop, as in a console's album, and what its tick and
+// its menu do is on buttons instead: S, F and O on the keyboard, X, Y and + on a pad. Says whether
+// a card had the focus for the button to act on.
+function videoAction(action, mode) {
+  const card = document.activeElement.closest('.video-card');
+  if (action === undefined || card === null) return false;
+
+  const type = card.parentElement.id.replace('List', '');
+  const video = card.querySelector('input[name=video]');
+  // before anything opens, so that it opens as a sheet
+  setInputMode(mode);
+
+  if (action === 'select') video.click();
+  else if (action === 'filter') document.getElementById(type + '-game-summary').click();
+  else if (action === 'options') {
+    const sheet = document.getElementById(type + '-options');
+    sheet.querySelector('input').value = video.value;
+    sheet.querySelector('h3').textContent = video.value;
+    sheet.showModal();
+    sheet.querySelector('button').focus();
+  }
   return true;
 }
 
@@ -126,7 +169,8 @@ function isNavigable(elem) {
   if (navigationScope === null) {
     navigationScope = {
       dialog: [...document.querySelectorAll('dialog[open]')].pop(),
-      dropdown: document.querySelector('details.dropdown[open]')
+      dropdown: document.querySelector('details.dropdown[open]'),
+      pointer: document.documentElement.dataset.input === 'pointer'
     };
     queueMicrotask(() => navigationScope = null);
   }
@@ -139,6 +183,9 @@ function isNavigable(elem) {
   // geometry, so a control painted underneath it can be the nearest candidate. While a
   // dropdown is open its own entries are the only thing to move between.
   if (navigationScope.dropdown !== null) return navigationScope.dropdown.contains(elem);
+
+  // a video card is one stop without a cursor; see videoAction for its tick and its menu
+  if (!navigationScope.pointer && elem.matches('.video-card > input, .video-card summary')) return false;
 
   // A closed daisyUI dropdown keeps its menu in the layout, which the library's size check does
   // not catch. Most candidates are such entries, so they are ruled out before the costlier check.

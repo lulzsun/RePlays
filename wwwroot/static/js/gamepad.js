@@ -108,6 +108,12 @@ const Gamepad = {
         console.log(`Button B pressed`);
         goBack();
         break;
+      case 2:
+      case 3:
+      case 9:
+        // X, Y and + (start) act on the video card that has the focus
+        videoAction({ 2: 'select', 3: 'filter', 9: 'options' }[buttonIndex], 'pad');
+        break;
       case 12:
         console.log(`Button DPAD UP pressed`);
         SpatialNavigation.move('up');

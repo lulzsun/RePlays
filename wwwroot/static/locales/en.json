@@ -228,6 +228,9 @@
     "delete": "Delete"
   },
   "controls": {
+    "filter": "Filter",
+    "select": "Select",
+    "options": "Options",
     "back": "Back",
     "ok": "OK"
   },
