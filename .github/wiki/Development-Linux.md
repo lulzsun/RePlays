@@ -7,14 +7,10 @@ This guide will be written for Arch based Linux distros. Feel free to add sectio
 You need the following packages for both runtime and development:
 
 ```bash
-$ sudo pacman -Syu dotnet-runtime dotnet-sdk gtk3 webkit2gtk gst-libav libayatana-appindicator
+$ sudo pacman -Syu dotnet-runtime dotnet-sdk gtk3 webkit2gtk gst-libav libayatana-appindicator ffmpeg
 ```
 
-You will also need Node 18+ installed. Recommended to install using a version manager such as nvm:
-
-```bash
-$ nvm install 18.14.2
-```
+`ffmpeg` and `ffprobe` are used for thumbnails, clips and compression, and are looked for on the `PATH`.
 
 # IDE
 
@@ -24,11 +20,4 @@ It is recommended to use VSCode, as plugins and project files are setup to be us
 
 # Debug
 
-Start debugging by pressing F5 on any `.cs` file. This will launch RePlays but not launch the front end dev server (vite).
-
-Set working directory to `ClientApp` and run the following to initialize the front end project:
-
-```bash
-$ npm ci
-$ npm run start
-```
+Start debugging by pressing F5 on any `.cs` file. This will launch RePlays, interface included: it is part of the C# project (Razor components in `Classes/RazorTemplates/`, and scripts, styles and translations in `wwwroot/static/`), with nothing to install or build for it separately.

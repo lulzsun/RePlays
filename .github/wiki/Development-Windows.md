@@ -6,8 +6,7 @@ Prerequisites:
 
 *   Visual Studio 17 2022
     *   [.NET SDK 8.0.100](https://dotnet.microsoft.com/en-us/download/dotnet/thank-you/sdk-8.0.100-windows-x64-installer)
-*   Node 18+
-*   Knowledge in C# and Typescript (React.js)
+*   Knowledge in C#, and in HTML with [htmx](https://htmx.org/) for the interface
 
 Optional:
 
@@ -28,14 +27,7 @@ Using git cli or using your preferred method of cloning. Make sure to include su
 
 Open `RePlays.sln` using Visual Studio
 
-# 3. (Optional) Run npm ci
-
-*   In the project's ClientApp folder, run `npm ci` (from cmd/powershell)
-    *   This will download the necessary node modules for the React.js portion of the app
-
-This step can be skipped and is optional because when you start debugging, it will automatically run this command for you if you haven't already
-
-# 4. Copy libobs to Debug folder
+# 3. Copy libobs to Debug folder
 
 libobs is necessary for debugging and is not included with the project, the required files must be placed here:
 
@@ -70,11 +62,11 @@ Provided that you have all this, the build script is a one-click solution.
 
 The script takes care of everything (cloning, building, downloading and copying certain third party obs plugins if necessary) for you. When a change to the script lands on `main`, the `Build LibObs` workflow builds it and publishes the new zip on the libobs release, so the app builds keep downloading instead of building.
 
-# 5. Start debugging!
+# 4. Start debugging!
 
-You are now ready to start debugging! Upon initial debugging, the msbuild pre-build will take care of any missing files and provide warnings/errors if those files cannot be found (libobs files, React app files).
+You are now ready to start debugging! Upon initial debugging, the msbuild pre-build will take care of any missing files and provide warnings/errors if those files cannot be found (libobs files).
 
-# 6. Building a release
+# 5. Building a release
 
 To manually build a release on your machine, run the following command at the root of the project
 
@@ -88,10 +80,12 @@ To try the update flow of a local build before publishing it, start an installed
 
 You can learn more about the Velopack deployment process [here](https://docs.velopack.io/).
 
+# 6. Working on the interface
+
+The interface is part of the C# project: Razor components in `~/Classes/RazorTemplates/`, and scripts, styles and translations in `~/wwwroot/static/`. There is nothing to install or build for it separately.
+
+A Debug build serves `~/wwwroot/` straight from the project folder, so a change to a script, a style or a translation does not need a rebuild. A change to a Razor component does.
+
 # 7. (Optional) Using Visual Studio Code
 
-Visual Studio Code may be preferred when working with the React.js portion of the app. The React.js is the interface or front-end of the application.
-
-Open `~/ClientApp` in Visual Studio Code and begin working on the interface like any normal React.js workflow!
-
-You can also use VSCode to debug and make changes to C# related files, however the VSCode debug tools may not be as powerful and convenient compared to Visual Studio.
+You can also use VSCode to debug and make changes, however the VSCode debug tools may not be as powerful and convenient compared to Visual Studio.

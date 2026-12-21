@@ -233,31 +233,25 @@ namespace RePlays.Utils {
 
         public static string GetFFmpegFolder() {
 #if !WINDOWS
-            string ffmpegFolder = Path.Join(GetSolutionPath(), @"ClientApp/node_modules/ffmpeg-ffprobe-static/");
-            if (File.Exists(Path.Join(ffmpegFolder, "ffmpeg")) && File.Exists(Path.Join(ffmpegFolder, "ffprobe"))) {
+            // the system's own, from its package manager: the first folder of the PATH with both
+            var folders = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
+            string ffmpegFolder = folders.FirstOrDefault(folder => File.Exists(Path.Join(folder, "ffmpeg")) && File.Exists(Path.Join(folder, "ffprobe")));
+            if (ffmpegFolder != null) {
+                return ffmpegFolder;
+            }
+            else {
+                throw new FileNotFoundException("Missing ffmpeg and/or ffprobe on the PATH");
+            }
 #else
+            // on Windows they come with libobs (see build-libobs.cmd), next to the app
             string ffmpegFolder = GetStartupPath();
             if (File.Exists(Path.Join(ffmpegFolder, "ffmpeg.exe")) && File.Exists(Path.Join(ffmpegFolder, "ffprobe.exe"))) {
-#endif
                 return ffmpegFolder;
             }
             else {
                 throw new FileNotFoundException($"Missing ffmpeg and/or ffprobe in '{ffmpegFolder}'");
             }
-        }
-
-        public static string Get7zipExecutable() {
-#if DEBUG
-            string _7zipExecutable = Path.Join(GetSolutionPath(), @"ClientApp\node_modules\7zip-bin\win\x64\7za.exe");
-#else
-            string _7zipExecutable = Path.Join(GetStartupPath(), @"ClientApp\node_modules\7zip-bin\win\x64\7za.exe");
 #endif
-            if (File.Exists(_7zipExecutable)) {
-                return _7zipExecutable;
-            }
-            else {
-                throw new FileNotFoundException(_7zipExecutable);
-            }
         }
 
         public static string MakeValidFolderNameSimple(string folderName) {

@@ -29,7 +29,7 @@ Get started with contributing to the project with this quick [getting started gu
 
 ## Technology Stack
 
-RePlays is powered by C# (.NET 8) and Typescript (React). Typescript is used for the interface (frontend), while C# is the core of the program (backend).
+RePlays is powered by C# (.NET 8). The interface is rendered by the app itself, with Razor components and [htmx](https://htmx.org/), so there is no separate frontend project to build.
 
 The interface is displayed using Microsoft Edge WebView2 on Windows, and WebKit2GTK on Linux.
 

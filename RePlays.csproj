@@ -81,7 +81,6 @@
          needs (Resources, wwwroot) are published by the PublishRunWebpack target instead -->
     <Content Remove="**\*.json" />
     <None Remove="$(SpaRoot)**" />
-    <None Remove="ClientApp\build\**" />
     <None Remove="obs-studio-build\**" />
     <None Include="$(SpaRoot)**" Exclude="$(SpaRoot)node_modules\**" />
   </ItemGroup>
@@ -89,10 +88,7 @@
   <ItemGroup>
     <None Remove="Classes\Recorders\LibObs\LICENSE" />
     <None Remove="Classes\Recorders\PlaysLTC\LICENSE" />
-    <None Remove="ClientApp\build\**" />
-    <Compile Remove="ClientApp\build\**" />
     <Compile Remove="obs-studio-build\**" />
-    <EmbeddedResource Remove="ClientApp\build\**" />
     <EmbeddedResource Remove="obs-studio-build\**" />
   </ItemGroup>
   
