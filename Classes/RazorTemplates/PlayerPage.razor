@@ -32,6 +32,9 @@
     // an entry of a sheet, which is what the keyboard and a pad get in place of the control bar
     var entry = "flex w-full items-center justify-between gap-4 px-4 py-3 text-left border-b border-base-content/20 focusable";
     var withClips = "hidden group-data-[clips]:block";
+    // a group of the control bar in a phone-sized window: its buttons are taller, for a finger,
+    // and share out the width of the line between them
+    var phoneGroup = "max-sm:grow max-sm:[&_.btn]:grow max-sm:[&_.btn]:h-10 max-sm:[&_.btn]:px-2 max-sm:[&>details]:grow max-sm:[&_summary]:w-full";
 }
 
 @if (video == null) {
@@ -81,9 +84,10 @@
             </div>
         </div>
 
-        @* in a narrow window the groups go on a second line rather than off the edge *@
+        @* in a narrow window the groups go on a second line rather than off the edge, and in a
+           phone-sized one they fill their lines: playback on the first, editing on the second *@
         <div class="flex flex-initial flex-wrap items-start justify-between gap-x-2 gap-y-1 px-1.5 pb-1">
-            <div class="join">
+            <div class="join max-sm:w-full @phoneGroup">
                 <button class="btn btn-sm join-item focusable" onclick="videoElement.paused ? videoElement.play() : videoElement.pause()"
                         hx-t-title="player.playPause" hx-ext="i18n">
                     <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="group-data-[playing]:hidden" viewBox="0 0 16 16">
@@ -129,7 +133,7 @@
             </div>
 
             @* only there while the timeline has clips on it *@
-            <div class="join hidden group-data-[clips]:inline-flex">
+            <div class="join hidden group-data-[clips]:inline-flex @phoneGroup">
                 <button class="btn btn-sm join-item focusable" onclick="playClips();" hx-t-title="player.clips.play" hx-ext="i18n">
                     <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="group-data-[playing-clips]:hidden" viewBox="0 0 16 16">
                         <path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14zm0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16z" />
@@ -151,7 +155,7 @@
                 </button>
             </div>
 
-            <div class="join">
+            <div class="join @phoneGroup">
                 <button class="btn btn-sm join-item focusable" hx-post="/videos/bookmarks" hx-swap="none"
                         hx-vals="js:{video: videoPath, time: videoElement.currentTime}"
                         hx-t-title="player.bookmark" hx-ext="i18n">
