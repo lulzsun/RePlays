@@ -3,26 +3,22 @@ import XHR from 'i18next-http-backend';
 import { initReactI18next } from 'react-i18next';
 import * as locales from './locales';
 
-const options = {
-  order: ['querystring', 'navigator'],
-  lookupQuerystring: 'lng',
-};
-
 type Translation = { [key: string]: string };
 
 type Translations = {
   [key: string]: { translation: Translation };
 };
 
+// Native names, so each one can be found from any language
 export const languages = [
-  {code: 'en', name: 'English'},
-  {code: 'de', name: 'German'},
-  {code: 'es', name: 'Spanish'},
-  {code: 'fr', name: 'French'},
-  {code: 'it', name: 'Italian'},
-  {code: 'pt', name: 'Portuguese'},
-  {code: 'ru', name: 'Russian'},
-];
+  { code: 'en', name: 'English' },
+  { code: 'de', name: 'Deutsch' },
+  { code: 'es', name: 'Español' },
+  { code: 'fr', name: 'Français' },
+  { code: 'it', name: 'Italiano' },
+  { code: 'pt', name: 'Português' },
+  { code: 'ru', name: 'Русский' },
+] as const;
 
 export const getLanguageName = (code: any) => {
   const language = languages.find((lang) => lang.code === code);
@@ -41,12 +37,12 @@ i18n
   .use(initReactI18next)
   .init({
     debug: false,
+    // replaced by the saved setting in App.tsx
     lng: 'en',
     fallbackLng: 'en',
     interpolation: {
       escapeValue: false,
     },
-    detection: options,
     resources: resources,
   });
 
