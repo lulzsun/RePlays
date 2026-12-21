@@ -227,9 +227,10 @@ function shouldRefreshSettingsTab(event) {
   return config.verb === 'put' && config.path === '/settings';
 }
 
-// Without a cursor a Dropdown opens as its sheet rather than its menu, on the entry that is in use.
+// A Dropdown opens as its sheet rather than its menu, on the entry that is in use, without a cursor
+// and in a window narrower than Tailwind's lg, which is the same line the layout changes at.
 function dropdownOpened(event, summary) {
-  if (document.documentElement.dataset.input === 'pointer') return;
+  if (document.documentElement.dataset.input === 'pointer' && matchMedia('(min-width: 1024px)').matches) return;
 
   const sheet = summary.closest('details').nextElementSibling;
   event.preventDefault();
@@ -286,21 +287,22 @@ const handlePopState = function (e) {
 window.addEventListener('popstate', handlePopState);
 
 function showSessions(e) {
+  // in a narrow window the settings are one of the strip's pages, which its other buttons leave
+  document.getElementById('settings-nav').checked = false;
   if (document.getElementById('sessions-nav').checked) {
     return;
   }
   document.getElementById('sessions-nav').checked = true;
-  document.getElementById('sidebar').classList.toggle('-translate-x-full');
   playPauseVideo();
   if (e === undefined || e !== false) window.history.pushState('/sessions', '/sessions', '/sessions');
 }
 
 function showClips(e) {
+  document.getElementById('settings-nav').checked = false;
   if (document.getElementById('clips-nav').checked) {
     return;
   }
   document.getElementById('clips-nav').checked = true;
-  document.getElementById('sidebar').classList.toggle('-translate-x-full');
   playPauseVideo();
   if (e === undefined || e !== false) window.history.pushState('/clips', '/clips', '/clips');
 }

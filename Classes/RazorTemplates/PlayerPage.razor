@@ -81,7 +81,8 @@
             </div>
         </div>
 
-        <div class="flex flex-initial items-start justify-between gap-2 px-1.5 pb-1">
+        @* in a narrow window the groups go on a second line rather than off the edge *@
+        <div class="flex flex-initial flex-wrap items-start justify-between gap-x-2 gap-y-1 px-1.5 pb-1">
             <div class="join">
                 <button class="btn btn-sm join-item focusable" onclick="videoElement.paused ? videoElement.play() : videoElement.pause()"
                         hx-t-title="player.playPause" hx-ext="i18n">

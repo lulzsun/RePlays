@@ -30,11 +30,12 @@
 @* The card is not one big button, because a button cannot hold the controls that sit on top of the
    thumbnail. They are siblings instead: the button plays, the checkbox selects, the menu acts.
    Without a cursor only the button is a stop, and the other two are on keys of their own (see
-   videoAction in index.js). *@
+   videoAction in index.js). They show themselves on hover, or all the time where nothing hovers:
+   a touch screen. *@
 <div class="video-card relative w-full h-full group border border-slate-600 has-[input:checked]:border-blue-500">
     <input type="checkbox" name="video" value="@path"
-           class="z-[6] absolute top-1 left-1 checkbox checkbox-sm bg-base-100 focusable opacity-0 group-hover:opacity-100 focus:opacity-100 checked:opacity-100" />
-    <details class="z-[6] absolute top-1 right-1 dropdown dropdown-end opacity-0 group-hover:opacity-100 focus-within:opacity-100 open:opacity-100"
+           class="z-[6] absolute top-1 left-1 checkbox checkbox-sm bg-base-100 focusable opacity-0 group-hover:opacity-100 focus:opacity-100 checked:opacity-100 [@@media(hover:none)]:opacity-100" />
+    <details class="z-[6] absolute top-1 right-1 dropdown dropdown-end opacity-0 group-hover:opacity-100 focus-within:opacity-100 open:opacity-100 [@@media(hover:none)]:opacity-100"
              onfocusout="setTimeout(() => { if (!this.contains(document.activeElement)) this.open = false; });">
         <summary class="btn btn-xs btn-circle focusable">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
@@ -83,7 +84,7 @@
             <img class="z-[2] absolute w-full" loading="lazy" alt="" src="@video.folder/@video.game/.thumbs/@video.thumbnail" />
             <img class="z-[1] relative w-full" loading="lazy" alt="" src="/static/assets/video_thumbnail_placeholder.png" />
         </div>
-        <div class="bg-base-200 w-full p-4 text-left text-xs font-medium">
+        <div class="bg-base-200 w-full p-2 sm:p-4 text-left text-xs font-medium">
             @video.game
             <p class="text-gray-700 dark:text-gray-400 font-light">
                 @(@video.date.ToString("d")) |

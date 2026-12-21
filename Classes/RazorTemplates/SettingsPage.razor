@@ -21,10 +21,13 @@
             }
         });
     </script>
-    <div class="flex w-full h-full">
-        <nav id="sett-sidebar" class="flex flex-col h-full shrink-0 justify-between bg-base-100 w-auto overflow-y-auto">
+    @* below lg the tabs are a row along the top, with room left for the ✕. The row scrolls sideways
+       without a scrollbar: by a swipe, by the wheel, or by moving along it with the keys. *@
+    <div class="flex max-lg:flex-col w-full h-full">
+        <nav id="sett-sidebar" class="flex flex-col h-full shrink-0 justify-between bg-base-100 w-auto overflow-y-auto max-lg:h-auto max-lg:bg-[oklch(var(--b2))] max-lg:pr-12 max-lg:overflow-x-auto max-lg:overflow-y-hidden max-lg:[scrollbar-width:none]"
+             onwheel="this.scrollLeft += event.deltaY;">
             @* daisyUI's .menu is flex-wrap: wrap, so a tab list taller than the box would spill into a second column *@
-            <ul class="menu flex-nowrap bg-base-200 text-base-content min-h-full w-48 p-4">
+            <ul class="menu flex-nowrap bg-base-200 text-base-content min-h-full w-48 p-4 max-lg:flex-row max-lg:w-max max-lg:min-h-0 max-lg:p-2">
                 @foreach (var tab in pages.Keys) {
                     <li>
                         <button class="btn focusable"

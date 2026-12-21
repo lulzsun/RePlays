@@ -43,10 +43,10 @@
 					&& document.getElementById('@(type)-nav').checked) $sn.focus('@(type)List');
 			</script>
 			<div class="flex flex-col h-full">
-				<header class="py-5 bg-base-300">
+				<header class="py-3 sm:py-5 bg-base-300">
 					<VideoSortControls type="@type" games="@videoList.games" size="@size" game="@game" sortBy="@sortBy" />
 				</header>
-				<main class="flex-1 overflow-y-auto p-5 scroll-smooth">
+				<main class="flex-1 overflow-y-auto p-3 sm:p-5 scroll-smooth">
 					@{ var corrupted = videos.Where(videoList.corrupted.Contains).ToList(); }
 					@if (corrupted.Count > 0) {
 						<div role="alert" class="alert alert-warning mb-5">
@@ -58,7 +58,7 @@
 						</div>
 					}
 					@* a tick changes how many are selected, which the count in the header shows *@
-					<div id="@(type)List" onchange="selectVideos('@type');" class="gap-x-8 gap-y-8 grid grid-flow-row sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+					<div id="@(type)List" onchange="selectVideos('@type');" class="gap-3 sm:gap-8 grid grid-flow-row grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
 						@foreach (var video in videos) {
 							<VideoCard video="@video" isClip="@(type == "clips")" />
 						}

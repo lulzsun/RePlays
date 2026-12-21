@@ -29,7 +29,8 @@
 
 @if(context != "") { @* If context is "", that means we are destroying this toast *@
 <div hx-swap-oob="beforeend:#toast-container">
-    <div id="toast-id-@id" class="flex w-full overflow-hidden bg-base-100 rounded-lg shadow-md mt-2">
+    @* a full row of the sidebar from lg up, and a chip in the notification bar below it *@
+    <div id="toast-id-@id" class="flex w-full overflow-hidden bg-base-100 rounded-lg shadow-md mt-2 max-lg:w-auto max-lg:min-w-0 max-lg:max-w-full max-lg:my-1.5 @(isRecording ? "max-lg:col-start-2" : "max-lg:col-start-3 max-lg:justify-self-end")">
         @if (progressMax != 0) {
         <div class="p-1.5 flex items-center justify-center bg-blue-500">
             <svg class="progress-ring" width="30" height="30">
@@ -47,7 +48,7 @@
         </div>}
         <div class="p-1.5 grow min-w-0">
             <div class="flex items-center">
-                <span class="flex text-sm font-semibold text-blue-500 grow">
+                <span class="flex min-w-0 text-sm font-semibold text-blue-500 grow">
                     @if (isRecording) {
                     <svg xmlns="http://www.w3.org/2000/svg"
                          width="16"
@@ -57,7 +58,7 @@
                          viewBox="0 0 16 16">
                         <circle cx="8" cy="8" r="8" />
                     </svg>}
-                    <span hx-t="@(isRecording ? "toast.recording" : title)" hx-ext="i18n" />
+                    <span class="truncate" hx-t="@(isRecording ? "toast.recording" : title)" hx-ext="i18n" />
                 </span>
                 @if (isRecording) {
                     @* This toast is replaced every second, and a mouse click only counts when its press

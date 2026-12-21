@@ -29,8 +29,8 @@
 	[Parameter]
 	public string align { get; set; } = "end";
 	/// <summary>
-	///  Leaves the mouse the platform's own picker at every width instead of the menu. For a
-	///  dropdown inside a modal, whose box would cut the menu off.
+	///  Gives the mouse the platform's own picker instead of the menu. For a dropdown inside a
+	///  modal, whose box would cut the menu off.
 	/// </summary>
 	[Parameter]
 	public bool native { get; set; }
@@ -50,8 +50,6 @@
 	// htmx only issues one request per element, so don't emit a verb we aren't going to use
 	var put = (hx_get == null && hx_post == null) ? hx_put : null;
 	var groups = items.GroupBy(i => i.group).ToList();
-	// the menu and what goes with it only exist from lg up, and not at all for a native dropdown
-	var menuOnly = native ? "" : "lg:hidden";
 	// lets htmx hand the focus back when picking an entry re-renders the page around the dropdown
 	var summaryId = (id ?? name) == null ? null : $"{id ?? name}-summary";
 }
@@ -65,15 +63,16 @@
 	   (relatedTarget null, activeElement body) is not the user leaving the dropdown. *@
 	<details class="dropdown @(align == "start" ? "" : "dropdown-end") dropdown-bottom"
 			 onfocusout="setTimeout(() => { if (!this.contains(document.activeElement)) this.open = false; });">
-		@* The select is the value store and the htmx sender in both modes. Below lg it is also the
-		   visible control: it covers the summary so a tap opens the platform's own picker, which is
-		   what a phone or tablet user expects. Above lg it is display:none and the menu writes to it. *@
-		@* A mouse gets the menu (or the select); the keyboard and a pad get the sheet further down,
-		   which is easier to get around in without a cursor. *@
+		@* The select is the value store and the htmx sender, which the menu and the sheet write to.
+		   It is out of sight, except in a native dropdown from lg up, where it covers the summary
+		   so that a click opens the platform's own picker. *@
+		@* From lg up a mouse gets the menu (or the select). The keyboard and a pad get the sheet
+		   further down, which is easier to get around in without a cursor, and so does everyone
+		   below lg, where a menu has no room and a finger wants bigger entries (see dropdownOpened). *@
 		<summary id="@summaryId" class="btn @smallBtn px-0 relative overflow-hidden focusable focus-ring-source"
 				 onclick="dropdownOpened(event, this);">
 			<select id="@id" name="@name" hx-get="@hx_get" hx-post="@hx_post" hx-put="@put" hx-vals="@hx_vals" hx-trigger="change" hx-swap="none"
-					class="absolute inset-0 h-full w-full opacity-0 appearance-none bg-inherit px-4 @menuOnly focus-ring-source"
+					class="absolute inset-0 h-full w-full opacity-0 appearance-none bg-inherit px-4 hidden @(native ? "lg:block" : "") focus-ring-source"
 					oninput="dropdownLabelPicked(this.nextElementSibling, this.options[this.selectedIndex]);">
 				@* a value that is no longer on offer (a device that was unplugged) is still the one in use *@
 				@if (!items.Any(i => i.value == value)) {

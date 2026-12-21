@@ -1,5 +1,8 @@
 ﻿@{
     var padButton = "flex h-6 w-6 items-center justify-center rounded-full bg-base-content text-base-100 text-xs font-bold";
+    // a button of the sidebar, which below lg is a strip along the bottom: flat, with its icon over its name
+    var navButton = "btn focusable max-lg:h-14 max-lg:w-full max-lg:flex-col max-lg:flex-nowrap max-lg:gap-1 max-lg:rounded-none max-lg:border-0 max-lg:bg-transparent max-lg:text-xs max-lg:font-normal";
+    var navIcon = "h-6 w-6 lg:hidden";
 }
 
 <div hx-swap-oob="innerHTML:body">
@@ -10,20 +13,49 @@
     @* fetches the videos; the server replaces it with another like it whenever they have changed *@
     <div id="update-videos" hx-get="/videos" hx-trigger="load" />
     <div class="flex flex-col h-screen">
-    <div class="relative flex flex-row flex-1 min-h-0">
-        <nav id="sidebar" class="z-[100] flex flex-col h-full justify-between bg-base-200 w-auto absolute inset-y-0 left-0 transform -translate-x-full lg:relative lg:translate-x-0 transition duration-200 ease-in-out">
-            <ul class="menu text-base-content w-48 p-4">
-                <li><button class="btn focusable" onclick="showSessions();" hx-ext="i18n" hx-t="navbar.sessions" /></li>
-                <li><button class="btn focusable" onclick="showClips();" hx-ext="i18n" hx-t="navbar.clips" /></li>
-                <li><button class="btn focusable" onclick="showSettings();" hx-ext="i18n" hx-t="navbar.settings" /></li>
+    <div class="relative flex flex-col lg:flex-row flex-1 min-h-0">
+        @* From lg up this is the sidebar. Below it, as on a phone, it is a strip along the bottom with
+           a button a page, the one that is showing marked (see #sidebar in extras.css). daisyUI's
+           colours are plain classes that take no max-lg: in front, hence the oklch(var()) ones. *@
+        <nav id="sidebar" class="z-[100] shrink-0 bg-base-200 lg:h-full max-lg:order-last max-lg:border-t max-lg:border-[oklch(var(--bc)/0.2)]">
+            <ul class="menu text-base-content w-48 p-4 max-lg:flex-row max-lg:flex-nowrap max-lg:w-full max-lg:p-0">
+                <li class="max-lg:flex-1">
+                    <button data-page="sessions" class="@navButton" onclick="showSessions();">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="@navIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="3" y="5" width="18" height="14" rx="1" />
+                            <path d="M10 9.5v5l4.5-2.5z" />
+                        </svg>
+                        <span hx-ext="i18n" hx-t="navbar.sessions" />
+                    </button>
+                </li>
+                <li class="max-lg:flex-1">
+                    <button data-page="clips" class="@navButton" onclick="showClips();">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="@navIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="6" cy="18" r="2.5" />
+                            <circle cx="18" cy="18" r="2.5" />
+                            <path d="M7.5 16 17 4M16.5 16 7 4" />
+                        </svg>
+                        <span hx-ext="i18n" hx-t="navbar.clips" />
+                    </button>
+                </li>
+                <li class="max-lg:flex-1">
+                    <button data-page="settings" class="@navButton" onclick="showSettings();">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="@navIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
+                            <circle cx="16" cy="7" r="2" />
+                            <circle cx="8" cy="17" r="2" />
+                        </svg>
+                        <span hx-ext="i18n" hx-t="navbar.settings" />
+                    </button>
+                </li>
             </ul>
-            <div id="toast-container"/>
         </nav>
-        <div class="flex-1 overflow-y-auto">
+        @* The notifications. From lg up they stack at the foot of the sidebar. Below it they are a
+           bar across the top, which takes no room while there is nothing in it: a recording goes
+           in the middle of it and the rest to the right (Toast.razor says which column). *@
+        <div id="toast-container" class="z-[101] grid grid-cols-[1fr_auto_1fr] grid-flow-row-dense items-center shrink-0 gap-x-2 px-2 bg-base-200 overflow-hidden lg:absolute lg:bottom-0 lg:left-0 lg:block lg:w-48 lg:px-0 lg:bg-transparent" />
+        <div class="flex-1 min-h-0 overflow-y-auto">
             <div class="flex flex-col h-full">
-                <header class="py-5 bg-base-200 text-white text-center lg:hidden" onclick="document.getElementById('sidebar').classList.toggle('-translate-x-full');">
-                    RePlays
-                </header>
                 <input id="sessions-nav" type="radio" name="page-tabs" role="tab" class="tab !hidden" checked disabled />
                 <div id="sessions-page" role="tabpanel" class="tab-content flex-1 overflow-y-auto">
                     <div role="status" class="w-full h-full flex items-center justify-center">
@@ -47,9 +79,11 @@
                 <input id="settings-nav" type="checkbox" class="modal-toggle" />
                 <div id="settings-dialog" class="modal hidden" role="dialog">
                     @* definite height + no scrolling here, so the settings pane scrolls instead of the whole box *@
-                    <div class="modal-box w-11/12 max-w-5xl h-[80vh] flex flex-col overflow-hidden">
+                    @* below lg the settings fill what the strip leaves, as one of its pages (see #settings-dialog in extras.css) *@
+                    <div class="modal-box w-11/12 max-w-5xl h-[80vh] flex flex-col overflow-hidden max-lg:w-full max-lg:max-w-none max-lg:h-full max-lg:max-h-none max-lg:rounded-none max-lg:p-0">
                         <form method="dialog">
-                            <button class="focusable btn btn-sm btn-circle btn-ghost absolute right-2 top-2" onclick="hideSettings();">✕</button>
+                            @* below lg it caps the end of the row of tabs, which pass underneath it *@
+                            <button class="focusable btn btn-sm btn-circle btn-ghost absolute right-2 top-2 z-10 max-lg:right-0 max-lg:top-0 max-lg:h-16 max-lg:w-12 max-lg:rounded-none max-lg:bg-[oklch(var(--b2))]" onclick="hideSettings();">✕</button>
                         </form>
                         @* <h3 class="text-lg font-bold" hx-ext="i18n" hx-t="navbar.settings"/> *@
                         <div id="settings-page" role="tabpanel" class="flex-1 min-h-0 overflow-hidden"/>
@@ -74,7 +108,8 @@
             <path d="M7 7h10a5 5 0 0 1 5 5v1a4 4 0 0 1-7.2 2.4L14.5 15h-5l-.3.4A4 4 0 0 1 2 13v-1a5 5 0 0 1 5-5z" />
             <path d="M6.5 11h3M8 9.5v3M15.5 10.5h.01M17.5 12.5h.01" />
         </svg>
-        <div class="flex items-center gap-8 text-lg">
+        @* in a window too narrow for them all, the first ones are what is cut off: Back and OK stay *@
+        <div class="flex min-w-0 items-center justify-end gap-4 overflow-hidden whitespace-nowrap text-sm sm:gap-8 sm:text-lg [&>span]:shrink-0">
             @* these three are for the video that has the focus *@
             <span class="album items-center gap-2">
                 <kbd data-input="keys" class="kbd kbd-sm">F</kbd>
