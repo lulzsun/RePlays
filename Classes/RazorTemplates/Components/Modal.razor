@@ -2,23 +2,81 @@
     public Guid id = Guid.NewGuid();
     [Parameter]
     public string context { get; set; }
+    /// <summary> This field supports i18n. </summary>
     [Parameter]
     public string title { get; set; }
+    /// <summary> none, info, warning, question, success or update </summary>
     [Parameter]
-    public string icon { get; set; }
+    public string icon { get; set; } = "none";
+    /// <summary>
+    ///  Route the Confirm button posts to, along with whatever fields ChildContent holds.
+    ///  Without one the modal is only a notice, and has nothing to cancel.
+    /// </summary>
+    [Parameter]
+    public string hx_post { get; set; }
+    /// <summary> Fields to ask the user for, placed under the context. </summary>
+    [Parameter]
+    public RenderFragment ChildContent { get; set; }
+}
+
+@{
+    var iconColor = icon switch {
+        "warning" => "text-warning",
+        "success" => "text-success",
+        "none" or null => null,
+        _ => "text-info"
+    };
 }
 
 <div hx-swap-oob="beforeend:#modal-container">
-    <dialog id="modal-@id" class="modal">
-        <div class="modal-box">
-            <h3 class="text-lg font-bold">@title</h3>
-            <p class="py-4">@context</p>
-        </div>
+    @* a closed dialog has nothing left to do, so it takes itself out of the document *@
+    <dialog id="modal-@id" class="modal" onclose="this.remove();">
+        @* Confirm submits this form either way. As a notice that closes the dialog by itself
+           (method="dialog"); with a route htmx sends the fields instead, so the dialog is closed
+           once the request is on its way. *@
+        <form method="dialog" class="modal-box" hx-post="@hx_post" hx-swap="none" hx-on--before-request="this.closest('dialog').close();">
+            <h3 class="flex items-center gap-2 text-lg font-bold">
+                @if (iconColor != null) {
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 shrink-0 @iconColor" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        @switch (icon) {
+                            case "warning":
+                                <path d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                                break;
+                            case "success":
+                                <path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                break;
+                            case "question":
+                                <path d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                break;
+                            case "update":
+                                <path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                                break;
+                            default:
+                                <path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                break;
+                        }
+                    </svg>
+                }
+                <span hx-t="@title" hx-ext="i18n" />
+            </h3>
+            @if (!string.IsNullOrEmpty(context)) {
+                <p class="py-4 whitespace-pre-line break-words">@context</p>
+            }
+            @ChildContent
+            <div class="modal-action">
+                @if (hx_post != null) {
+                    <button type="button" class="btn focusable" onclick="this.closest('dialog').close();" hx-t="modal.cancel" hx-ext="i18n" />
+                }
+                <button class="btn btn-primary focusable" hx-t="modal.confirm" hx-ext="i18n" />
+            </div>
+        </form>
         <form method="dialog" class="modal-backdrop">
             <button>close</button>
         </form>
+        @* inside the dialog, so that it leaves with it *@
+        <script>
+            document.querySelector("#modal-@id").showModal();
+            if (window.$sn !== undefined) $sn.makeFocusable();
+        </script>
     </dialog>
-    <script>
-        document.querySelector("#modal-@id").showModal()
-    </script>
 </div>

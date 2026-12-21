@@ -1,8 +1,11 @@
+@using System.Globalization;
+
 @code {
     [Parameter]
     public string id { get; set; }
     [Parameter]
     public string context { get; set; }
+    /// <summary> This field supports i18n. </summary>
     [Parameter]
     public string title { get; set; }
     [Parameter]
@@ -13,12 +16,20 @@
     public long progressMax { get; set; }
 }
 
+@{
+    var isRecording = id == "Recording";
+
+    // the ring is a dashed stroke as long as the circle, pulled back by whatever is left to do
+    var circumference = 2 * Math.PI * 12;
+    var remaining = progressMax > 0 ? circumference * (1 - Math.Clamp((double)progress / progressMax, 0, 1)) : circumference;
+}
+
 @* This deletes any existing toast div to "update" it *@
 <div id="toast-id-@id" hx-swap-oob="delete"/>
 
 @if(context != "") { @* If context is "", that means we are destroying this toast *@
 <div hx-swap-oob="beforeend:#toast-container">
-    <div id="toast-id-@id" class="flex w-full overflow-hidden bg-white rounded-lg shadow-md dark:bg-gray-800">
+    <div id="toast-id-@id" class="flex w-full overflow-hidden bg-base-100 rounded-lg shadow-md mt-2">
         @if (progressMax != 0) {
         <div class="p-1.5 flex items-center justify-center bg-blue-500">
             <svg class="progress-ring" width="30" height="30">
@@ -26,15 +37,18 @@
                         stroke="white"
                         stroke-width="2"
                         fill="transparent"
+                        stroke-dasharray="@circumference.ToString("0.##", CultureInfo.InvariantCulture)"
+                        stroke-dashoffset="@remaining.ToString("0.##", CultureInfo.InvariantCulture)"
+                        transform="rotate(-90 15 15)"
                         r="12"
                         cx="15"
                         cy="15" />
             </svg>
         </div>}
-        <div class="p-1.5">
-            <div class="flex">
-                <span class="flex text-sm font-semibold text-blue-500 dark:text-blue-400 grow">
-                    @if (id == "Recording") {
+        <div class="p-1.5 grow min-w-0">
+            <div class="flex items-center">
+                <span class="flex text-sm font-semibold text-blue-500 grow">
+                    @if (isRecording) {
                     <svg xmlns="http://www.w3.org/2000/svg"
                          width="16"
                          height="16"
@@ -43,32 +57,24 @@
                          viewBox="0 0 16 16">
                         <circle cx="8" cy="8" r="8" />
                     </svg>}
-                    @(id == "Recording" ? "Recording" : title)
+                    <span hx-t="@(isRecording ? "toast.recording" : title)" hx-ext="i18n" />
                 </span>
-                @if (id == "Recording"){
-                <div class="mr-1 dropdown" style="z-index: 50">
-                 @* <button class="p-1 hover:bg-gray-700 hover:text-white rounded-full">
-                        <svg xmlns="http://www.w3.org/2000/svg"
-                                width="16"
-                                height="16"
-                                fill="currentColor"
-                                viewBox="0 0 16 16">
-                            <path d="m7.247 4.86-4.796 5.481c-.566.647-.106 1.659.753 1.659h9.592a1 1 0 0 0 .753-1.659l-4.796-5.48a1 1 0 0 0-1.506 0z" />
+                @if (isRecording) {
+                    @* This toast is replaced every second, and a mouse click only counts when its press
+                       and release land on the same element, so the press alone stops the recording.
+                       A click without a press (detail 0) is the keyboard or a gamepad. The filters
+                       avoid comparing with 0: htmx reads a 0 in the event as a missing value. *@
+                    <button class="btn btn-xs btn-ghost btn-square focusable" hx-post="/recording/stop" hx-swap="none"
+                            hx-trigger="mousedown[buttons==1], click[!detail]"
+                            hx-t-title="toast.recording.stop" hx-ext="i18n">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" fill="currentColor" viewBox="0 0 16 16">
+                            <rect x="2" y="2" width="12" height="12" rx="2" />
                         </svg>
                     </button>
-                    <div class="absolute opacity-0 invisible dropdown-menu transition-all duration-300 transform scale-95">
-                        <div class="absolute bottom-6 -right-6 w-auto bg-white border border-gray-500 divide-y divide-gray-100 rounded-md shadow-lg outline-none"
-                                role="menu">
-                            <div class="cursor-pointer text-gray-700 flex justify-between w-full px-4 py-2 text-sm leading-5 text-right whitespace-nowrap"
-                                    onclick="@(e => postMessage("StopRecording"))">
-                                Stop
-                            </div>
-                        </div>
-                    </div> *@
-                </div>}
+                }
             </div>
-            <p class="h-auto @(@progressMax != 0 ? "w-28" : "w-40") text-xs text-gray-600 dark:text-gray-200 truncate">
-                @(@id == "Recording" ? (progress > 3600 ? TimeSpan.FromSeconds(progress).ToString(@"hh\:mm\:ss").TrimStart('0') : TimeSpan.FromSeconds(progress).ToString(@"mm\:ss")) + " " : "")
+            <p class="h-auto text-xs text-base-content opacity-70 truncate">
+                @(isRecording ? (progress > 3600 ? TimeSpan.FromSeconds(progress).ToString(@"hh\:mm\:ss").TrimStart('0') : TimeSpan.FromSeconds(progress).ToString(@"mm\:ss")) + " " : "")
                 @context
             </p>
         </div>
