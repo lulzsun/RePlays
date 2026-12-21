@@ -1093,6 +1093,73 @@ namespace RePlays.Integrations {
             }
         }
 
+        // Deadlock has no first-party asset CDN; deadlock-api.com's assets endpoint serves the game's
+        // hero data (codenames, names, icon urls) extracted from game files. The list is fetched in
+        // the background and kept in cfg for a day, so asking for an icon never waits on the
+        // network: until the list is there, a hero simply has none.
+        private static readonly object heroIconsLock = new object();
+        private static Dictionary<string, string> heroIcons;
+        private static bool heroIconsLoaded;
+        private static string HeroIconsPath => Path.Combine(Functions.GetCfgFolder(), "deadlockHeroIcons.json");
+
+        /// <summary> The url of a hero's icon, by the codename a video's metadata holds (e.g. "atlas"). </summary>
+        public static string GetHeroIcon(string heroKey) {
+            if (string.IsNullOrEmpty(heroKey)) return null;
+            lock (heroIconsLock) {
+                // once per run: take what the last run kept, and ask again if that has aged
+                if (!heroIconsLoaded) {
+                    heroIconsLoaded = true;
+                    var stale = true;
+                    try {
+                        if (File.Exists(HeroIconsPath)) {
+                            heroIcons = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(HeroIconsPath));
+                            stale = DateTime.UtcNow - File.GetLastWriteTimeUtc(HeroIconsPath) > TimeSpan.FromDays(1);
+                        }
+                    }
+                    catch (Exception ex) {
+                        Logger.WriteLine($"Could not read the Deadlock hero icons: {ex.Message}");
+                    }
+                    if (stale) Task.Run(FetchHeroIcons);
+                }
+                return heroIcons != null && heroIcons.TryGetValue(heroKey, out var icon) ? icon : null;
+            }
+        }
+
+        private static async Task FetchHeroIcons() {
+            try {
+                using var client = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+                using var heroes = JsonDocument.Parse(await client.GetStringAsync("https://api.deadlock-api.com/v1/assets/heroes"));
+                var icons = new Dictionary<string, string>();
+                // The game logs some heroes under a codename that differs from the API's class_name
+                // (Pocket's class is hero_synth, but its log lines say "pocket"), so a hero is
+                // indexed by its display name as well. The class names go first, as they win.
+                foreach (var byName in new[] { false, true }) {
+                    foreach (var hero in heroes.RootElement.EnumerateArray()) {
+                        if (!hero.TryGetProperty("images", out var images) || images.ValueKind != JsonValueKind.Object ||
+                            !images.TryGetProperty("icon_image_small", out var icon) || icon.ValueKind != JsonValueKind.String) continue;
+                        var property = hero.TryGetProperty(byName ? "name" : "class_name", out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : "";
+                        var key = byName
+                            ? Regex.Replace(Regex.Replace(property.ToLowerInvariant(), @"^the\s+", ""), "[^a-z0-9]", "")
+                            : (property.StartsWith("hero_") ? property["hero_".Length..] : "");
+                        if (key != "") icons.TryAdd(key, icon.GetString());
+                    }
+                }
+                if (icons.Count == 0) return;
+
+                bool first;
+                lock (heroIconsLock) {
+                    first = heroIcons == null;
+                    heroIcons = icons;
+                    File.WriteAllText(HeroIconsPath, JsonSerializer.Serialize(icons));
+                }
+                // the cards that are on screen were rendered without their icons
+                if (first) WebInterface.UpdateVideos();
+            }
+            catch (Exception ex) {
+                Logger.WriteLine($"Could not fetch the Deadlock hero icons: {ex.Message}");
+            }
+        }
+
         // The persistent queue of matches whose stats are still waiting for the user to
         // open them in Deadlock's match history. Survives restarts of both the
         // integration (one instance per recording split) and RePlays itself.
@@ -1192,8 +1259,7 @@ namespace RePlays.Integrations {
         // to stamp the finished video's .metadata with the hero played and the KDA -
         // from death notices in local-server modes, or from the post-match metadata
         // backfill in matchmade games. The "champion" field holds the Deadlock hero
-        // codename (e.g. "atlas"); the client resolves it to an icon via
-        // assets.deadlock-api.com.
+        // codename (e.g. "atlas"); GetHeroIcon resolves it to an icon for the video's card.
         public void UpdateMetadataWithStats(string videoPath) {
             if (lastHeroKey == null) return;
 
