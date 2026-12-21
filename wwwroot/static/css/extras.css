@@ -5,11 +5,16 @@
 /*
     A .focus-ring row draws the outline around itself, label included, on behalf of the control it
     holds; that control opts out of its own outline by being marked .focus-ring-source. Anything
-    else inside the row (a dropdown's menu items) still highlights individually.
+    else inside the row (a dropdown's menu items) still highlights individually, the row staying
+    outlined around it.
+
+    The row goes by :focus-within, and nothing here by :has(:focus). The browser matches that
+    again over the whole page each time the focus moves, which on a full page of videos took
+    about 80ms a move.
 */
 :focus,
 :focus-visible,
-.focus-ring:has(.focus-ring-source:focus) {
+.focus-ring:focus-within {
     outline: none;
     position: relative;
     z-index: 10;
@@ -17,7 +22,7 @@
 
 :focus-visible::before,
 html:not([data-input=pointer]) :focus::before,
-.focus-ring:has(.focus-ring-source:focus)::before {
+.focus-ring:focus-within::before {
     content: "";
     position: absolute;
     top: 0;
@@ -43,13 +48,13 @@ html:not([data-input=pointer]) :focus::before,
 */
 html[data-input=pointer] :focus::before,
 html[data-input=pointer] :focus-visible::before,
-html[data-input=pointer] .focus-ring:has(.focus-ring-source:focus)::before {
+html[data-input=pointer] .focus-ring:focus-within::before {
     content: none;
 }
 
 /* a field cannot draw the ring, as an <input> has no ::before, so its outline (or its box's) stands in */
 html:not([data-input=pointer]) input.focusable:not(.focus-ring-source, label.input *):focus,
-html:not([data-input=pointer]) label.input:has(input.focusable:focus) {
+html:not([data-input=pointer]) label.input:focus-within {
     outline: 3px solid #51a7e8 !important;
     outline-offset: 2px;
 }

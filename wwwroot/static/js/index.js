@@ -2,10 +2,8 @@
 // and forth: without a cursor the stylesheet shows the focus ring and the controls footer (see
 // extras.css), and a dropdown opens as a sheet instead of a menu. Gamepad.js reports the pad.
 function setInputMode(mode) {
-  document.documentElement.dataset.input = mode;
+  if (document.documentElement.dataset.input !== mode) document.documentElement.dataset.input = mode;
 }
-
-setInputMode('pointer');
 
 document.addEventListener('pointerdown', () => setInputMode('pointer'), true);
 
@@ -118,21 +116,33 @@ window.addEventListener('load', async function () {
   });
 });
 
+// What is open decides what can be moved to, and finding that out means searching the whole page.
+// A move asks about every candidate, a thousand of them on a full page of videos, so the answer is
+// kept for the rest of the move, which is over by the time the microtask runs.
+let navigationScope = null;
+
 // What can be moved to without a cursor, on top of spatial navigation's own checks.
 function isNavigable(elem) {
+  if (navigationScope === null) {
+    navigationScope = {
+      dialog: [...document.querySelectorAll('dialog[open]')].pop(),
+      dropdown: document.querySelector('details.dropdown[open]')
+    };
+    queueMicrotask(() => navigationScope = null);
+  }
+
   // A modal is all there is to move around in while it is up: the topmost one, when one has
   // opened another.
-  const dialog = [...document.querySelectorAll('dialog[open]')].pop();
-  if (dialog !== undefined && !dialog.contains(elem)) return false;
+  if (navigationScope.dialog !== undefined && !navigationScope.dialog.contains(elem)) return false;
 
   // An open menu floats over the rest of the page, and spatial navigation only compares
   // geometry, so a control painted underneath it can be the nearest candidate. While a
   // dropdown is open its own entries are the only thing to move between.
-  const openDropdown = document.querySelector('details.dropdown[open]');
-  if (openDropdown !== null && !openDropdown.contains(elem)) return false;
+  if (navigationScope.dropdown !== null) return navigationScope.dropdown.contains(elem);
 
-  // A closed daisyUI dropdown keeps its menu in the layout (visibility: hidden), which the
-  // library's size check does not catch; the same call rules out a sheet or a tab that is shut.
+  // A closed daisyUI dropdown keeps its menu in the layout, which the library's size check does
+  // not catch. Most candidates are such entries, so they are ruled out before the costlier check.
+  if (elem.closest('details:not([open]) > :not(summary)') !== null) return false;
   if (typeof elem.checkVisibility !== 'function') return true;
   return elem.checkVisibility({ visibilityProperty: true });
 }
