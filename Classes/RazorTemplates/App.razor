@@ -1,8 +1,8 @@
 ﻿@{
     var padButton = "flex h-6 w-6 items-center justify-center rounded-full bg-base-content text-base-100 text-xs font-bold";
-    // a button of the sidebar, which below lg is a strip along the bottom: flat, with its icon over its name
-    var navButton = "btn focusable max-lg:h-14 max-lg:w-full max-lg:flex-col max-lg:flex-nowrap max-lg:gap-1 max-lg:rounded-none max-lg:border-0 max-lg:bg-transparent max-lg:text-xs max-lg:font-normal";
-    var navIcon = "h-6 w-6 lg:hidden";
+    // a button of the rail, which below lg is a strip along the bottom: flat, with its icon over its name
+    var navButton = "btn focusable h-14 w-full flex-col flex-nowrap gap-1 rounded-none border-0 bg-transparent px-0 text-xs font-normal lg:h-16";
+    var navIcon = "h-6 w-6";
 }
 
 <div hx-swap-oob="innerHTML:body">
@@ -14,11 +14,12 @@
     <div id="update-videos" hx-get="/videos" hx-trigger="load" />
     <div class="flex flex-col h-screen">
     <div class="relative flex flex-col lg:flex-row flex-1 min-h-0">
-        @* From lg up this is the sidebar. Below it, as on a phone, it is a strip along the bottom with
-           a button a page, the one that is showing marked (see #sidebar in extras.css). daisyUI's
-           colours are plain classes that take no max-lg: in front, hence the oklch(var()) ones. *@
+        @* The pages, a button each, the one that is showing marked (see #sidebar in extras.css).
+           From lg up it is a rail down the side, with the settings at its foot. Below it, as on a
+           phone, it is a strip along the bottom. daisyUI's colours are plain classes that take no
+           max-lg: in front, hence the oklch(var()) one. *@
         <nav id="sidebar" class="z-[100] shrink-0 bg-base-200 lg:h-full max-lg:order-last max-lg:border-t max-lg:border-[oklch(var(--bc)/0.2)]">
-            <ul class="menu text-base-content w-48 p-4 max-lg:flex-row max-lg:flex-nowrap max-lg:w-full max-lg:p-0">
+            <ul class="menu flex-nowrap text-base-content w-full p-0 max-lg:flex-row lg:h-full lg:w-20">
                 <li class="max-lg:flex-1">
                     <button data-page="sessions" class="@navButton" onclick="showSessions();">
                         <svg xmlns="http://www.w3.org/2000/svg" class="@navIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -38,7 +39,7 @@
                         <span hx-ext="i18n" hx-t="navbar.clips" />
                     </button>
                 </li>
-                <li class="max-lg:flex-1">
+                <li class="max-lg:flex-1 lg:mt-auto">
                     <button data-page="settings" class="@navButton" onclick="showSettings();">
                         <svg xmlns="http://www.w3.org/2000/svg" class="@navIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
@@ -50,10 +51,18 @@
                 </li>
             </ul>
         </nav>
-        @* The notifications. From lg up they stack at the foot of the sidebar. Below it they are a
-           bar across the top, which takes no room while there is nothing in it: a recording goes
-           in the middle of it and the rest to the right (Toast.razor says which column). *@
-        <div id="toast-container" class="z-[101] grid grid-cols-[1fr_auto_1fr] grid-flow-row-dense items-center shrink-0 gap-x-2 px-2 bg-base-200 overflow-hidden lg:absolute lg:bottom-0 lg:left-0 lg:block lg:w-48 lg:px-0 lg:bg-transparent" />
+        <div class="flex flex-col flex-1 min-w-0 min-h-0">
+        @* The notifications: a bar across the top, which takes no room while there is nothing in
+           it. A recording goes in the middle of it, and the rest side by side in the list to its
+           right (Toast.razor says which of the two). The bar stays one line: once they have
+           narrowed as far as they go, the ones that do not fit are reached by scrolling the list
+           sideways, by a swipe or the wheel. The first of them is pushed to the right by its
+           margin and not by justify-end, which would leave whatever overflows on the left out
+           of reach. *@
+        <div id="toast-container" class="z-[101] grid grid-cols-[1fr_auto_1fr] items-center shrink-0 gap-x-2 px-2 bg-base-200 overflow-hidden">
+            <div id="toast-list" class="col-start-3 flex min-w-0 gap-2 overflow-x-auto [scrollbar-width:none] [&>:first-child]:ml-auto"
+                 onwheel="this.scrollLeft += event.deltaY;" />
+        </div>
         <div class="flex-1 min-h-0 overflow-y-auto">
             <div class="flex flex-col h-full">
                 <input id="sessions-nav" type="radio" name="page-tabs" role="tab" class="tab !hidden" checked disabled />
@@ -94,6 +103,7 @@
                 <input id="player-nav" type="radio" name="page-tabs" role="tab" class="tab !hidden" disabled />
                 <div id="player-page" role="tabpanel" class="tab-content flex-1 overflow-y-auto">uninitialized...</div>
             </div>
+        </div>
         </div>
     </div>
     @* What the keys or the pad do, for as long as the user gets around with one of them: the

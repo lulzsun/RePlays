@@ -178,16 +178,25 @@ html:has(body.content-overflow-y) {
 }
 
 /*
-    Below Tailwind's lg the sidebar is a strip of pages along the bottom (see App.razor). The
-    button of the page that is showing is marked, and the settings, which are one of those pages
-    there, leave the strip (h-14) in sight: and the controls footer under it, when that is up.
+    The button of the page that is showing is marked, by a line on the side of it that faces the
+    page: the rail is down the left, and below Tailwind's lg it is a strip along the bottom (see
+    App.razor). The settings are one of the strip's pages, and leave it (h-14) in sight: and the
+    controls footer under it, when that is up.
 */
+#sidebar {
+    --mark: inset 2px 0 0 oklch(var(--p));
+}
+
+body:has(#sessions-nav:checked):not(:has(#settings-nav:checked)) #sidebar [data-page=sessions],
+body:has(#clips-nav:checked):not(:has(#settings-nav:checked)) #sidebar [data-page=clips],
+body:has(#settings-nav:checked) #sidebar [data-page=settings] {
+    color: oklch(var(--p));
+    box-shadow: var(--mark);
+}
+
 @media not all and (min-width: 1024px) {
-    body:has(#sessions-nav:checked):not(:has(#settings-nav:checked)) #sidebar [data-page=sessions],
-    body:has(#clips-nav:checked):not(:has(#settings-nav:checked)) #sidebar [data-page=clips],
-    body:has(#settings-nav:checked) #sidebar [data-page=settings] {
-        color: oklch(var(--p));
-        box-shadow: inset 0 2px 0 oklch(var(--p));
+    #sidebar {
+        --mark: inset 0 2px 0 oklch(var(--p));
     }
 
     #settings-dialog {
