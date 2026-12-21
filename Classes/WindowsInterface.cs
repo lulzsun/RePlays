@@ -127,6 +127,7 @@ namespace RePlays {
         private void DisposeWebView2() {
             if (webView2 != null && !webView2.IsDisposed) {
                 webView2.CoreWebView2.PermissionRequested -= CoreWebView2PermissionRequested;
+                webView2.CoreWebView2.NewWindowRequested -= CoreWebView2NewWindowRequested;
                 webView2.CoreWebView2InitializationCompleted -= CoreWebView2InitializationCompleted;
                 webView2.WebMessageReceived -= WebMessageReceived;
                 webView2.Dispose();
@@ -143,6 +144,7 @@ namespace RePlays {
             webView2.CoreWebView2.Settings.IsStatusBarEnabled = false;
             webView2.CoreWebView2.Settings.IsWebMessageEnabled = true;
             webView2.CoreWebView2.PermissionRequested += CoreWebView2PermissionRequested;
+            webView2.CoreWebView2.NewWindowRequested += CoreWebView2NewWindowRequested;
 #if DEBUG
             webView2.CoreWebView2.SetVirtualHostNameToFolderMapping("videos.replays.app", GetPlaysFolder(), CoreWebView2HostResourceAccessKind.Allow);
             webView2.CoreWebView2.SetVirtualHostNameToFolderMapping("replays.app", GetSolutionPath() + "/wwwroot/", CoreWebView2HostResourceAccessKind.Allow);
@@ -155,6 +157,15 @@ namespace RePlays {
 
         private void CoreWebView2PermissionRequested(object sender, CoreWebView2PermissionRequestedEventArgs e) {
             e.State = CoreWebView2PermissionState.Allow;
+        }
+
+        // A link that leaves the interface (target="_blank") belongs in the user's own browser,
+        // not in a second window of this one
+        private void CoreWebView2NewWindowRequested(object sender, CoreWebView2NewWindowRequestedEventArgs e) {
+            e.Handled = true;
+            if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)) {
+                Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+            }
         }
 
         bool firstTime = true;
