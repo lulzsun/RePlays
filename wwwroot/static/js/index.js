@@ -267,7 +267,7 @@ function dropdownLabelPicked(label, entry) {
 const handlePopState = function (e) {
   let url = window.location.pathname;
   // the entry the interface was loaded on has no state, only its address
-  if (e !== undefined && e.state) url = e.state;
+  if (e !== undefined && typeof e.state === 'string') url = e.state;
   switch (url) {
     case "/clips":
       showClips(false);
@@ -321,9 +321,11 @@ function initialize() {
   const newDiv = document.createElement('div');
 
   newDiv.setAttribute('hx-get', '/initialize');
-  if (window.location.pathname === '/')
-    newDiv.setAttribute('hx-replace-url', '/sessions');
   newDiv.setAttribute('hx-trigger', 'load');
+  // The address is set by hand, like the ones of the other pages. An entry that htmx puts in the
+  // history is one it restores from a snapshot of the page when the user comes back to it, which
+  // leaves every script holding elements that are no longer there.
+  if (window.location.pathname === '/') window.history.replaceState('/sessions', '', '/sessions');
 
   document.body.appendChild(newDiv);
   htmx.process(newDiv);
