@@ -44,7 +44,7 @@ export const Card: React.FC<Props> = ({
   checked,
   onChange,
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
   const latestLeagueVersion = useLatestLeagueVersion(game);
   const deadlockHeroIcon = useDeadlockHeroIcon(game, champion);
@@ -219,8 +219,8 @@ export const Card: React.FC<Props> = ({
         <div className='bg-white dark:bg-gray-900 text-gray-800 dark:text-white w-full rounded-b-lg p-4 text-xs font-medium'>
           {game}
           <p className='text-gray-700 dark:text-gray-400 font-light'>
-            {new Date(date).toLocaleDateString()} |{' '}
-            {new Date(date).toLocaleTimeString([], {
+            {new Date(date).toLocaleDateString(i18n.language)} |{' '}
+            {new Date(date).toLocaleTimeString(i18n.language, {
               hour: '2-digit',
               minute: '2-digit',
             })}{' '}

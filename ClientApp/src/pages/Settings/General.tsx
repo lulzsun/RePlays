@@ -19,57 +19,13 @@ export const General: React.FC<Props> = ({ settings, updateSettings }) => {
       <DropDownMenu
         text={getLanguageName(settings!.language)}
         width='auto'
-        items={[
-          {
-            name: 'English',
-            onClick: () => {
-              settings!.language = 'en';
-              updateSettings();
-            },
+        items={languages.map((language) => ({
+          name: language.name,
+          onClick: () => {
+            settings!.language = language.code;
+            updateSettings();
           },
-          {
-            name: 'German',
-            onClick: () => {
-              settings!.language = 'de';
-              updateSettings();
-            },
-          },
-          {
-            name: 'Spanish',
-            onClick: () => {
-              settings!.language = 'es';
-              updateSettings();
-            },
-          },
-          {
-            name: 'French',
-            onClick: () => {
-              settings!.language = 'fr';
-              updateSettings();
-            },
-          },
-          {
-            name: 'Italian',
-            onClick: () => {
-              settings!.language = 'it';
-              updateSettings();
-            },
-          },
-          {
-            name: 'Portuguese',
-            onClick: () => {
-              settings!.language = 'pt';
-              updateSettings();
-            },
-          },
-          {
-            name: 'Russian',
-            onClick: () => {
-              settings!.language = 'ru';
-              updateSettings();
-            },
-          },
-        ]}
+        }))}
       />
       <h1 className='font-semibold text-2xl'>{t('settingsGeneralItem01')}</h1>
       <label className='inline-flex items-center'>
