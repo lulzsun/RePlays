@@ -1,12 +1,54 @@
-// Which device the user last acted with, so the focus ring can be shown only when it is doing
-// some work. Gamepad.js clears the flag too, since a pad reports through neither of these.
-document.addEventListener('pointerdown', function () {
-  document.documentElement.classList.add('using-pointer');
+// Which device the user last acted with: 'pointer', 'keys' or 'pad'. The interface follows it back
+// and forth: without a cursor the stylesheet shows the focus ring and the controls footer (see
+// extras.css), and a dropdown opens as a sheet instead of a menu. Gamepad.js reports the pad.
+function setInputMode(mode) {
+  document.documentElement.dataset.input = mode;
+}
+
+setInputMode('pointer');
+
+document.addEventListener('pointerdown', () => setInputMode('pointer'), true);
+
+document.addEventListener('pointermove', function (e) {
+  // a page that scrolls or changes under a resting cursor raises this too, without any movement
+  if (e.movementX !== 0 || e.movementY !== 0) setInputMode('pointer');
 }, true);
 
-document.addEventListener('keydown', function () {
-  document.documentElement.classList.remove('using-pointer');
+document.addEventListener('keydown', function (e) {
+  const navigating = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'Enter', 'Escape'].includes(e.key);
+  // typing is done on the keyboard whatever the user gets around with
+  if (navigating && e.isTrusted) setInputMode('keys');
+
+  if (e.key === 'Escape') {
+    if (goBack()) e.preventDefault();
+  }
+  // OK is Enter wherever the focus is, and the browser only gives a checkbox the space bar
+  else if (e.key === 'Enter' && e.target.matches('input[type=checkbox]')) {
+    e.target.click();
+    e.preventDefault();
+  }
+  // in a field these move the caret (or a slider's thumb) rather than the focus
+  else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && e.target.matches('input:not([type=checkbox]), textarea')) {
+    e.stopPropagation();
+  }
 }, true);
+
+// Back (Escape, or B on a pad) leaves whatever is innermost. Says whether there was anything to leave.
+function goBack() {
+  const dialog = [...document.querySelectorAll('dialog[open]')].pop();
+  const dropdown = document.querySelector('details.dropdown[open]');
+
+  if (dialog !== undefined) dialog.close();
+  else if (dropdown !== null) {
+    // the summary gets the focus, which is where the user was before opening it
+    dropdown.open = false;
+    dropdown.querySelector('summary').focus();
+  }
+  else if (document.getElementById('settings-nav').checked) hideSettings();
+  else if (document.getElementById('player-nav').checked) window.history.back();
+  else return false;
+  return true;
+}
 
 window.addEventListener('load', async function () {
   // English is what every other language falls back on, so it is always there; the language the
@@ -35,6 +77,12 @@ window.addEventListener('load', async function () {
       selector: '#sidebar .focusable'
     });
 
+    $sn.add('modals', {
+      id: 'modals',
+      selector: '#modal-container .focusable',
+      restrict: 'self-only'
+    });
+
     document.addEventListener('sn:focused', function (e) {
       e.target.scrollIntoView({
         behavior: 'smooth',
@@ -43,31 +91,22 @@ window.addEventListener('load', async function () {
       });
     });
 
-    $sn.set({
-      navigableFilter: function (elem) {
-        // An open menu floats over the rest of the page, and spatial navigation only compares
-        // geometry, so a control painted underneath it can be the nearest candidate. While a
-        // dropdown is open its own entries are the only thing to move between.
-        const openDropdown = document.querySelector('details.dropdown[open]');
-        if (openDropdown !== null && !openDropdown.contains(elem)) return false;
+    $sn.set({ navigableFilter: isNavigable });
 
-        // A closed daisyUI dropdown keeps its menu in the layout (visibility: hidden), which the
-        // size check in isNavigable() does not catch, so filter those items out explicitly.
-        if (typeof elem.checkVisibility !== 'function') return true;
-        return elem.checkVisibility({ visibilityProperty: true });
-      }
-    });
+    // The settings and a modal's fields are a list of rows, but the controls at the end of the
+    // rows do not line up as one: a field or a slider is not straight below a button, and going
+    // by geometry alone steps over it. So up and down take such rows in the order they are in.
+    document.addEventListener('sn:willmove', function (e) {
+      const list = e.target.closest('#settings-form [role=tabpanel], #modal-container form');
+      if (list === null || (e.detail.direction !== 'up' && e.detail.direction !== 'down')) return;
 
-    // Nothing native dismisses an open <details>, so give the keyboard the usual way out; the
-    // summary keeps focus, which is where the user was before opening it.
-    document.addEventListener('keydown', function (e) {
-      if (e.key !== 'Escape') return;
-      const openDropdown = document.querySelector('details.dropdown[open]');
-      if (openDropdown === null) return;
+      const rows = [...list.querySelectorAll('.focusable')].filter(isNavigable);
+      const next = rows[rows.indexOf(e.target) + (e.detail.direction === 'down' ? 1 : -1)];
+      // off either end it is geometry again that says where to
+      if (next === undefined) return;
 
-      openDropdown.open = false;
-      openDropdown.querySelector('summary').focus();
-      e.stopPropagation();
+      e.preventDefault();
+      next.focus();
     });
 
     // Make the *currently existing* navigable elements focusable.
@@ -78,6 +117,25 @@ window.addEventListener('load', async function () {
     initialize();
   });
 });
+
+// What can be moved to without a cursor, on top of spatial navigation's own checks.
+function isNavigable(elem) {
+  // A modal is all there is to move around in while it is up: the topmost one, when one has
+  // opened another.
+  const dialog = [...document.querySelectorAll('dialog[open]')].pop();
+  if (dialog !== undefined && !dialog.contains(elem)) return false;
+
+  // An open menu floats over the rest of the page, and spatial navigation only compares
+  // geometry, so a control painted underneath it can be the nearest candidate. While a
+  // dropdown is open its own entries are the only thing to move between.
+  const openDropdown = document.querySelector('details.dropdown[open]');
+  if (openDropdown !== null && !openDropdown.contains(elem)) return false;
+
+  // A closed daisyUI dropdown keeps its menu in the layout (visibility: hidden), which the
+  // library's size check does not catch; the same call rules out a sheet or a tab that is shut.
+  if (typeof elem.checkVisibility !== 'function') return true;
+  return elem.checkVisibility({ visibilityProperty: true });
+}
 
 // What the general settings decide about the whole interface. The server calls this with the
 // saved values when the interface loads, and again whenever they are changed.
@@ -112,17 +170,31 @@ function shouldRefreshSettingsTab(event) {
   return config.verb === 'put' && config.path === '/settings';
 }
 
-// The daisyUI menu is only the desktop face of a Dropdown's <select>: picking an entry writes the value
-// through and lets the select raise the request, so both faces go down the same htmx path.
+// Without a cursor a Dropdown opens as its sheet rather than its menu, on the entry that is in use.
+function dropdownOpened(event, summary) {
+  if (document.documentElement.dataset.input === 'pointer') return;
+
+  const sheet = summary.closest('details').nextElementSibling;
+  event.preventDefault();
+  sheet.showModal();
+  sheet.querySelector('[aria-checked=true]')?.focus();
+}
+
+// The menu and the sheet are only faces of a Dropdown's <select>: picking an entry in either writes
+// the value through and lets the select raise the request, so every face goes down the same htmx path.
 function dropdownItemPicked(item) {
-  const dropdown = item.closest('.dropdown');
+  const sheet = item.closest('dialog');
+  const dropdown = sheet !== null ? sheet.previousElementSibling : item.closest('.dropdown');
   const select = dropdown.querySelector('select');
 
   select.value = item.value;
   dropdownLabelPicked(select.nextElementSibling, item);
+  // the sheet ticks the entry in use, also when nothing renders the dropdown again
+  for (const entry of dropdown.nextElementSibling.querySelectorAll('button')) entry.ariaChecked = entry.value === item.value;
   htmx.trigger(select, 'change');
 
-  // collapsing the <details> hides the item that was focused, so hand focus back to the button
+  // a dialog hands the focus back by itself; collapsing the <details> hides the item that had it
+  if (sheet !== null) return sheet.close();
   dropdown.open = false;
   dropdown.querySelector('summary').focus();
 }
@@ -180,6 +252,12 @@ function showSettings() {
   document.getElementById('settings-nav').checked = true;
   document.getElementById('settings-dialog').classList.remove('hidden');
   $sn.focus('settingsPage');
+}
+
+function hideSettings() {
+  document.getElementById('settings-nav').checked = false;
+  // the focus was on something that is out of sight now
+  $sn.focus('sidebar');
 }
 
 function initialize() {

@@ -22,13 +22,18 @@
 	public RenderFragment ChildContent { get; set; }
 }
 
+@{
+	// lets htmx hand the focus back when flipping the toggle re-renders the page around it
+	var toggleId = name == null ? null : $"{name}-toggle";
+}
+
 <label class="label cursor-pointer focus-ring">
 	<span class="label-text font-semibold" hx-t="@label" hx-ext="i18n" />
 	<input type="hidden" role="checkbox" name="@name" value="@value.ToString().ToLower()" hx-put="@hx_put" hx-trigger="change" hx-swap="none" />
 	@if(value) {
-		<input type="checkbox" class="toggle focusable focus-ring-source" onchange="const el = this.previousElementSibling;el.value = this.checked;htmx.trigger(el,'change');" checked />
+		<input id="@toggleId" type="checkbox" class="toggle focusable focus-ring-source" onchange="const el = this.previousElementSibling;el.value = this.checked;htmx.trigger(el,'change');" checked />
 	} else {
-		<input type="checkbox" class="toggle focusable focus-ring-source" onchange="const el = this.previousElementSibling;el.value = this.checked;htmx.trigger(el,'change');" />
+		<input id="@toggleId" type="checkbox" class="toggle focusable focus-ring-source" onchange="const el = this.previousElementSibling;el.value = this.checked;htmx.trigger(el,'change');" />
 	}
 </label>
 @if (hint != null)

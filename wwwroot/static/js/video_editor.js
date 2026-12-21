@@ -13,6 +13,7 @@ let videoPath = '';        // the video being played, as its path inside the pla
 let currentZoom = 0;
 let drag = null;           // what the mouse has hold of on the timeline: the seek bar or a clip
 let contextTarget = null;  // the clip or bookmark that the context menu was opened on
+let opener = null;         // the card the video was opened from, which gets the focus back
 
 // Opens a video in the player, or leaves the player when there is none to open.
 const playPauseVideo = function (src) {
@@ -32,7 +33,8 @@ const playPauseVideo = function (src) {
 
 const init = function () {
   // whatever opened the video is out of sight now, and must not keep the keyboard
-  document.activeElement.blur();
+  opener = document.activeElement;
+  opener.blur();
 
   videoElement.load();
   videoElement.play().catch(() => { });
@@ -61,6 +63,10 @@ const cleanUp = function () {
   document.removeEventListener('mousemove', handleOnMouseMove);
   document.removeEventListener('mouseup', handleOnMouseUp);
   document.removeEventListener('contextmenu', handleOnContextMenu);
+
+  // someone getting around without a cursor carries on from the video they had opened
+  if (opener !== null && opener.isConnected) opener.focus();
+  opener = null;
 
   // without a source the player lets go of the file, so that it can be deleted or compressed
   videoElement.pause();

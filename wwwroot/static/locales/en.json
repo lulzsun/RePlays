@@ -227,6 +227,10 @@
     "zoom.in": "Zoom In",
     "delete": "Delete"
   },
+  "controls": {
+    "back": "Back",
+    "ok": "OK"
+  },
   "modal": {
     "confirm": "Confirm",
     "cancel": "Cancel"

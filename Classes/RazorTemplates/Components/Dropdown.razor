@@ -28,11 +28,17 @@
 	/// <summary> Which edge of the button the menu lines up with: "end" (default) or "start". </summary>
 	[Parameter]
 	public string align { get; set; } = "end";
+	/// <summary>
+	///  Leaves the mouse the platform's own picker at every width instead of the menu. For a
+	///  dropdown inside a modal, whose box would cut the menu off.
+	/// </summary>
+	[Parameter]
+	public bool native { get; set; }
 	[Parameter]
 	public string hx_get { get; set; }
 	[Parameter]
 	public string hx_post { get; set; }
-	/// <summary> Only used when neither hx_get nor hx_post is set. </summary>
+	/// <summary> Only used when neither hx_get nor hx_post is set. Null for a field of a form, which sends nothing by itself. </summary>
 	[Parameter]
 	public string hx_put { get; set; } = "/settings";
 	[Parameter]
@@ -44,6 +50,10 @@
 	// htmx only issues one request per element, so don't emit a verb we aren't going to use
 	var put = (hx_get == null && hx_post == null) ? hx_put : null;
 	var groups = items.GroupBy(i => i.group).ToList();
+	// the menu and what goes with it only exist from lg up, and not at all for a native dropdown
+	var menuOnly = native ? "" : "lg:hidden";
+	// lets htmx hand the focus back when picking an entry re-renders the page around the dropdown
+	var summaryId = (id ?? name) == null ? null : $"{id ?? name}-summary";
 }
 
 <div class="label focus-ring">
@@ -58,13 +68,19 @@
 		@* The select is the value store and the htmx sender in both modes. Below lg it is also the
 		   visible control: it covers the summary so a tap opens the platform's own picker, which is
 		   what a phone or tablet user expects. Above lg it is display:none and the menu writes to it. *@
-		<summary class="btn @smallBtn px-0 relative overflow-hidden focusable focus-ring-source">
+		@* A mouse gets the menu (or the select); the keyboard and a pad get the sheet further down,
+		   which is easier to get around in without a cursor. *@
+		<summary id="@summaryId" class="btn @smallBtn px-0 relative overflow-hidden focusable focus-ring-source"
+				 onclick="dropdownOpened(event, this);">
 			<select id="@id" name="@name" hx-get="@hx_get" hx-post="@hx_post" hx-put="@put" hx-vals="@hx_vals" hx-trigger="change" hx-swap="none"
-					class="absolute inset-0 h-full w-full opacity-0 appearance-none bg-inherit px-4 lg:hidden focus-ring-source"
+					class="absolute inset-0 h-full w-full opacity-0 appearance-none bg-inherit px-4 @menuOnly focus-ring-source"
 					oninput="dropdownLabelPicked(this.nextElementSibling, this.options[this.selectedIndex]);">
-				<option value="@value" selected disabled hidden />
+				@* a value that is no longer on offer (a device that was unplugged) is still the one in use *@
+				@if (!items.Any(i => i.value == value)) {
+					<option value="@value" selected disabled hidden />
+				}
 				@foreach (var item in items) {
-					<option value="@item.value" hx-t="@item.i18nKey" hx-ext="@(item.i18nKey == null ? null : "i18n")">@item.text</option>
+					<option value="@item.value" selected="@(item.value == value)" hx-t="@item.i18nKey" hx-ext="@(item.i18nKey == null ? null : "i18n")">@item.text</option>
 				}
 			</select>
 			<span class="px-4 whitespace-nowrap pointer-events-none" aria-hidden="true" hx-t="@text" hx-ext="i18n"></span>
@@ -73,7 +89,7 @@
 		   to its widest entry (w-max) instead of inheriting the native popup's geometry. *@
 			@* A list as long as the game filter's would otherwise run off the window, so it scrolls;
 		   the entries keep their own height rather than being squashed to fit. *@
-		<ul class="dropdown-content menu flex-nowrap [&>li]:shrink-0 hidden lg:flex z-[1] w-max max-h-[60vh] overflow-y-auto mt-1 p-2 shadow bg-base-200 rounded-box">
+		<ul class="dropdown-content menu flex-nowrap [&>li]:shrink-0 hidden @(native ? "" : "lg:flex") z-[1] w-max max-h-[60vh] overflow-y-auto mt-1 p-2 shadow bg-base-200 rounded-box">
 			@foreach (var group in groups) {
 				@if (group.Key != null) {
 					<li class="menu-title">@group.Key</li>
@@ -87,6 +103,34 @@
 			}
 		</ul>
 	</details>
+	@* The same entries as a sheet along the bottom of the window, the ticked one being the current
+	   one and where the sheet opens. A modal <dialog> keeps the focus inside it and hands it back
+	   to the button when it closes, so none of that is scripted. Clicking beside the sheet lands on
+	   the dialog itself; a form with a backdrop button would do for that, but not inside a modal,
+	   whose own form it would be nested in. *@
+	<dialog class="modal modal-bottom" onclick="if (event.target === this) this.close();">
+		<div class="modal-box flex flex-col max-h-[70vh] rounded-none px-6 pt-0 pb-6">
+			@if (label != null) {
+				<h3 class="shrink-0 py-4 text-lg border-b border-base-content/20" hx-t="@label" hx-ext="i18n" />
+			}
+			@* the padding is room for the focus ring, which a scrolling list would cut off at its edges *@
+			<ul class="w-full max-w-xl mx-auto mt-3 p-1 overflow-y-auto">
+				@foreach (var group in groups) {
+					@if (group.Key != null) {
+						<li class="px-4 pt-3 pb-1 text-xs opacity-60 border-b border-base-content/20">@group.Key</li>
+					}
+					@foreach (var item in group) {
+						<li>
+							<button type="button" value="@item.value" aria-checked="@(item.value == value ? "true" : "false")"
+									class="flex w-full items-center justify-between gap-4 px-4 py-3 text-left border-b border-base-content/20 after:content-['✓'] after:invisible aria-checked:text-[oklch(var(--p))] aria-checked:after:visible focusable"
+									onclick="dropdownItemPicked(this);"
+									hx-t="@item.i18nKey" hx-ext="@(item.i18nKey == null ? null : "i18n")">@item.text</button>
+						</li>
+					}
+				}
+			</ul>
+		</div>
+	</dialog>
 </div>
 @if(hint != null) {
 	@* block: inside a container that is not a flex column the label would be inline, which drops

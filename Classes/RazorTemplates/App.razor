@@ -5,8 +5,9 @@
     <div id="preferences"/>
     @* fetches the videos; the server replaces it with another like it whenever they have changed *@
     <div id="update-videos" hx-get="/videos" hx-trigger="load" />
-    <div class="flex flex-row h-screen">
-        <nav id="sidebar" class="z-[100] flex flex-col h-screen justify-between bg-base-200 w-auto absolute inset-y-0 left-0 transform -translate-x-full lg:relative lg:translate-x-0 transition duration-200 ease-in-out">
+    <div class="flex flex-col h-screen">
+    <div class="relative flex flex-row flex-1 min-h-0">
+        <nav id="sidebar" class="z-[100] flex flex-col h-full justify-between bg-base-200 w-auto absolute inset-y-0 left-0 transform -translate-x-full lg:relative lg:translate-x-0 transition duration-200 ease-in-out">
             <ul class="menu text-base-content w-48 p-4">
                 <li><button class="btn focusable" onclick="showSessions();" hx-ext="i18n" hx-t="navbar.sessions" /></li>
                 <li><button class="btn focusable" onclick="showClips();" hx-ext="i18n" hx-t="navbar.clips" /></li>
@@ -15,7 +16,7 @@
             <div id="toast-container"/>
         </nav>
         <div class="flex-1 overflow-y-auto">
-            <div class="flex flex-col h-screen">
+            <div class="flex flex-col h-full">
                 <header class="py-5 bg-base-200 text-white text-center lg:hidden" onclick="document.getElementById('sidebar').classList.toggle('-translate-x-full');">
                     RePlays
                 </header>
@@ -44,7 +45,7 @@
                     @* definite height + no scrolling here, so the settings pane scrolls instead of the whole box *@
                     <div class="modal-box w-11/12 max-w-5xl h-[80vh] flex flex-col overflow-hidden">
                         <form method="dialog">
-                            <button class="focusable btn btn-sm btn-circle btn-ghost absolute right-2 top-2" onclick="document.getElementById('settings-nav').checked = false;">✕</button>
+                            <button class="focusable btn btn-sm btn-circle btn-ghost absolute right-2 top-2" onclick="hideSettings();">✕</button>
                         </form>
                         @* <h3 class="text-lg font-bold" hx-ext="i18n" hx-t="navbar.settings"/> *@
                         <div id="settings-page" role="tabpanel" class="flex-1 min-h-0 overflow-hidden"/>
@@ -54,12 +55,34 @@
 
                 <input id="player-nav" type="radio" name="page-tabs" role="tab" class="tab !hidden" disabled />
                 <div id="player-page" role="tabpanel" class="tab-content flex-1 overflow-y-auto">uninitialized...</div>
-
-                <footer class="py-5 bg-base-100 text-white text-center bottom-0 hidden">
-                    Footer
-                </footer>
             </div>
         </div>
+    </div>
+    @* What the keys or the pad do, for as long as the user gets around with one of them: the
+       stylesheet shows it by the device that was last used, each hint with that device's own
+       buttons, and Back only while there is something to leave (see #controls in extras.css). *@
+    <footer id="controls" class="flex shrink-0 items-center justify-between h-14 mx-6 border-t border-base-content/40">
+        <svg data-input="keys" xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="6" width="20" height="12" rx="1" />
+            <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 14h.01M18 14h.01M9.5 14h5" />
+        </svg>
+        <svg data-input="pad" xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M7 7h10a5 5 0 0 1 5 5v1a4 4 0 0 1-7.2 2.4L14.5 15h-5l-.3.4A4 4 0 0 1 2 13v-1a5 5 0 0 1 5-5z" />
+            <path d="M6.5 11h3M8 9.5v3M15.5 10.5h.01M17.5 12.5h.01" />
+        </svg>
+        <div class="flex items-center gap-8 text-lg">
+            <span class="back items-center gap-2">
+                <kbd data-input="keys" class="kbd kbd-sm">Esc</kbd>
+                <span data-input="pad" class="flex h-6 w-6 items-center justify-center rounded-full bg-base-content text-base-100 text-xs font-bold">B</span>
+                <span hx-t="controls.back" hx-ext="i18n" />
+            </span>
+            <span class="flex items-center gap-2">
+                <kbd data-input="keys" class="kbd kbd-sm">Enter</kbd>
+                <span data-input="pad" class="flex h-6 w-6 items-center justify-center rounded-full bg-base-content text-base-100 text-xs font-bold">A</span>
+                <span hx-t="controls.ok" hx-ext="i18n" />
+            </span>
+        </div>
+    </footer>
     </div>
 </div>
 

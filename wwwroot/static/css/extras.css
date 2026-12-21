@@ -16,6 +16,7 @@
 }
 
 :focus-visible::before,
+html:not([data-input=pointer]) :focus::before,
 .focus-ring:has(.focus-ring-source:focus)::before {
     content: "";
     position: absolute;
@@ -37,17 +38,60 @@
 /*
     The ring stands in for a cursor, so it is only useful to someone navigating without one.
     :focus-visible handles this for the keyboard on its own, but a gamepad moves focus through
-    script, which the browser cannot tell apart from any other programmatic focus.
+    script, which the browser cannot tell apart from any other programmatic focus. So it goes by
+    the device that was last used, which index.js keeps in data-input.
 */
-html.using-pointer :focus::before,
-html.using-pointer :focus-visible::before,
-html.using-pointer .focus-ring:has(.focus-ring-source:focus)::before {
+html[data-input=pointer] :focus::before,
+html[data-input=pointer] :focus-visible::before,
+html[data-input=pointer] .focus-ring:has(.focus-ring-source:focus)::before {
     content: none;
 }
 
+/* a field cannot draw the ring, as an <input> has no ::before, so its outline (or its box's) stands in */
+html:not([data-input=pointer]) input.focusable:not(.focus-ring-source, label.input *):focus,
+html:not([data-input=pointer]) label.input:has(input.focusable:focus) {
+    outline: 3px solid #51a7e8 !important;
+    outline-offset: 2px;
+}
+
 /* the row already draws this control's ring, so it must not draw a second one */
-.focus-ring-source:focus::before {
+html .focus-ring .focus-ring-source:focus::before {
     content: none;
+}
+
+/*
+    The controls footer is there for as long as the user gets around without a cursor. Each hint
+    comes with the keys and with the pad's buttons, and shows the ones of the device in use.
+*/
+html[data-input=pointer] #controls,
+html[data-input=keys] #controls [data-input=pad],
+html[data-input=pad] #controls [data-input=keys] {
+    display: none;
+}
+
+/* Back is only offered while there is something to leave: the same things goBack() looks for */
+#controls .back {
+    display: none;
+}
+
+body:has(dialog[open], details.dropdown[open], #settings-nav:checked, #player-nav:checked) #controls .back {
+    display: flex;
+}
+
+/*
+    daisyUI lays a shut <dialog> out and only makes it transparent, which leaves its contents
+    focusable. Not visibility: that is one of the properties a modal fades in by, and it would
+    still be hidden at the moment the dialog opens and tries to take the focus.
+*/
+dialog.modal:not([open]) {
+    display: none;
+}
+
+/* a modal and its backdrop stop short of the footer (h-14), so that it stays readable under them */
+html:not([data-input=pointer]) .modal,
+html:not([data-input=pointer]) .modal::backdrop {
+    bottom: 3.5rem;
+    height: auto;
 }
 
 /*

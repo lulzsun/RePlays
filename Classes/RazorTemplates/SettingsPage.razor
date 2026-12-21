@@ -12,18 +12,12 @@
             id: 'settingsPage',
             selector: '#settings-dialog .focusable',
             restrict: 'self-only',
-            defaultElement: '#sett-general-nav'
+            defaultElement: '#sett-sidebar .focusable'
         });
 
         document.querySelector('#settings-dialog').addEventListener('transitionend', function () {
             if (document.querySelector('#settings-nav').checked == false) {
                 document.querySelector('#settings-dialog').classList.add("hidden");
-            }
-        });
-
-        document.addEventListener('keydown', function (e) {
-            if (document.querySelector('#settings-nav').checked == true) {
-                if (e.keyCode == 27) document.getElementById('settings-nav').checked = false;
             }
         });
     </script>

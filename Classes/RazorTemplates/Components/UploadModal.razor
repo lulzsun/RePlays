@@ -1,4 +1,5 @@
 @using System.IO;
+@using System.Linq;
 
 @code {
     /// <summary> Where a video can go. Each is the name of its uploader class, and what the route accepts. </summary>
@@ -17,14 +18,8 @@
             <span class="label-text font-semibold" hx-t="videos.upload.title" hx-ext="i18n" />
             <input name="title" type="text" value="@Path.GetFileNameWithoutExtension(video)" class="input input-bordered input-sm w-64 focusable" />
         </label>
-        <label class="label">
-            <span class="label-text font-semibold" hx-t="videos.upload.destination" hx-ext="i18n" />
-            <select name="destination" class="select select-bordered select-sm w-64 focusable">
-                @foreach (var destination in destinations) {
-                    <option value="@destination" hx-t="@($"videos.upload.destination.{destination}")" hx-ext="i18n" />
-                }
-            </select>
-        </label>
+        <Dropdown name="destination" label="videos.upload.destination" native="true" hx_put="@null" value="@destinations[0]" text="@($"videos.upload.destination.{destinations[0]}")"
+                  items="@(destinations.Select(d => DropdownItem.Translated(d, $"videos.upload.destination.{d}")).ToList())" />
         @* only RePlays has private uploads *@
         <label class="label cursor-pointer hidden group-has-[option[value=RePlays]:checked]:flex">
             <span class="label-text font-semibold" hx-t="videos.upload.public" hx-ext="i18n" />

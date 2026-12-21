@@ -1,3 +1,5 @@
+@using System.Linq;
+
 @code {
     /// <summary> The x264 presets on offer, fastest (largest file) first. Also what the route accepts. </summary>
     public static readonly string[] presets = ["ultrafast", "veryfast", "fast", "medium", "slow", "slower", "veryslow"];
@@ -9,12 +11,6 @@
 
 <Modal title="videos.compress" icon="question" context="@video" hx_post="/videos/compress">
     <input type="hidden" name="video" value="@video" />
-    <label class="label">
-        <span class="label-text font-semibold" hx-t="videos.compress.preset" hx-ext="i18n" />
-        <select name="quality" class="select select-bordered select-sm focusable">
-            @foreach (var preset in presets) {
-                <option value="@preset" selected="@(preset == "medium")" hx-t="@($"videos.compress.preset.{preset}")" hx-ext="i18n" />
-            }
-        </select>
-    </label>
+    <Dropdown name="quality" label="videos.compress.preset" native="true" hx_put="@null" value="medium" text="videos.compress.preset.medium"
+              items="@(presets.Select(p => DropdownItem.Translated(p, $"videos.compress.preset.{p}")).ToList())" />
 </Modal>

@@ -173,6 +173,10 @@
     "zoom.in": "Aumentar Zoom",
     "delete": "Apagar"
   },
+  "controls": {
+    "back": "Voltar",
+    "ok": "OK"
+  },
   "modal": {
     "confirm": "Confirmar",
     "cancel": "Cancelar"

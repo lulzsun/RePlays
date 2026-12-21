@@ -173,6 +173,10 @@
     "zoom.in": "Acercar",
     "delete": "Eliminar"
   },
+  "controls": {
+    "back": "Atrás",
+    "ok": "Aceptar"
+  },
   "modal": {
     "confirm": "Confirmar",
     "cancel": "Cancelar"

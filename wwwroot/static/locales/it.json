@@ -172,6 +172,10 @@
     "zoom.in": "Zoom Avanti",
     "delete": "Elimina"
   },
+  "controls": {
+    "back": "Indietro",
+    "ok": "OK"
+  },
   "modal": {
     "confirm": "Conferma",
     "cancel": "Annulla"

@@ -33,7 +33,7 @@
 	<span class="label-text font-semibold" hx-t="@label" hx-ext="i18n" />
 	<label class="input input-xs input-bordered flex items-center gap-2">
 		@* an empty field would fail to deserialize server side, so restore the last known good value *@
-		<input id="@id" name="@name" type="@type" min="@min" max="@max" value="@value"
+		<input id="@(id ?? name)" name="@name" type="@type" min="@min" max="@max" value="@value"
 			   class="grow w-14 focusable bg-transparent"
 			   hx-put="@hx_put" hx-trigger="change" hx-swap="none"
 			   onchange="if (this.value.trim() === '') this.value = this.defaultValue;" />

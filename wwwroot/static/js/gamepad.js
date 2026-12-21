@@ -54,10 +54,9 @@ const Gamepad = {
     });
   },
 
-  // A pad is a cursorless input, so it takes the page out of pointer mode and brings the focus
-  // ring back; see the .using-pointer rules in extras.css.
+  // A pad is a cursorless input, so it takes the page out of pointer mode; see setInputMode.
   noteInput: function () {
-    document.documentElement.classList.remove('using-pointer');
+    setInputMode('pad');
   },
 
   buttonPressed: function (buttonIndex) {
@@ -107,7 +106,7 @@ const Gamepad = {
       case 1:
         // cancel: the pad's counterpart to Escape
         console.log(`Button B pressed`);
-        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        goBack();
         break;
       case 12:
         console.log(`Button DPAD UP pressed`);

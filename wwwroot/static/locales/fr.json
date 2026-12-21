@@ -172,6 +172,10 @@
     "zoom.in": "Zoom Avant",
     "delete": "Supprimer"
   },
+  "controls": {
+    "back": "Retour",
+    "ok": "OK"
+  },
   "modal": {
     "confirm": "Confirmer",
     "cancel": "Annuler"
