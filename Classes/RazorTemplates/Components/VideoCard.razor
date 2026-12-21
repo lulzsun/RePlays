@@ -56,7 +56,8 @@
     </details>
     @* the url goes through a data attribute so that a quote in a game's name cannot end the script early *@
     <button class="focusable relative w-full block h-full" data-src="@video.folder/@video.game/@video.fileName" onclick="playPauseVideo(this.dataset.src)">
-        <div class="relative text-white w-full object-cover overflow-hidden items-center">
+        @* the shape of a thumbnail, so that the card is its full height before the images have loaded *@
+        <div class="relative text-white w-full aspect-video object-cover overflow-hidden items-center">
             <span style="background-color: rgba(0, 0, 0, 0.5);" class="z-[4] absolute bottom-1 right-1 py-0.5 px-2 rounded-full text-xs font-normal">
                 @(@video.metadata.duration > 3600 ?
                         TimeSpan.FromSeconds(@video.metadata.duration).ToString(@"hh\:mm\:ss").TrimStart('0') :
