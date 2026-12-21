@@ -19,28 +19,26 @@ jobs:
     name: Prepare for Build
 
     outputs:
-      oldversion: ${{ steps.previoustag.outputs.tag }}
       version: ${{ steps.semvers.outputs.patch }}
+      stable: ${{ steps.previoustag.outputs.stable }}
 
     steps:
       - uses: actions/checkout@v3
         with:
           fetch-depth: 0
 
-      - name: "check latest commit is less than a day"
-        id: check_commit
-        continue-on-error: true
-        if: ${{ github.event_name == 'schedule' }}
-        run: test -z $(git rev-list  --after="24 hours"  ${{ github.sha }}) && echo "should_run=false" >> $GITHUB_OUTPUT
-
-      - name: "if not, do not build"
+      # the nightly tag is moved to the built commit on every successful release,
+      # so building only when HEAD differs from it also picks up commits that a
+      # previously failed run never shipped. the run is failed on purpose when
+      # there is nothing to build so a "no new nightly" day is visible as red
+      - name: "check for new commits since last nightly"
         run: |
           if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
             echo "This workflow was triggered manually! Forcing a build."
-          elif [[ "${{ steps.check_commit.outputs.should_run }}" == "false" ]]; then
+          elif [[ "$(git rev-parse HEAD)" == "$(git rev-parse 'refs/tags/nightly^{commit}' 2>/dev/null)" ]]; then
+            echo "::error::No new commits since last nightly release, no build created."
             exit 1
           fi
-          exit 0
 
       - name: "Check if nightly exists"
         id: nightly
@@ -55,11 +53,17 @@ jobs:
       - name: "Get Previous tag"
         id: previoustag
         run: |
-          if [ "${{steps.nightly.outputs.id}}" == "" ]; then
-            echo "tag=$(git describe --abbrev=0 --tags $(git rev-list --tags --skip=1 --max-count=1))" >> $GITHUB_OUTPUT
-          else
-            echo "tag=$(echo ${{steps.nightly.outputs.name}} | perl -pe '($_)=/([0-9]+([.][0-9]+)+)/')" >> $GITHUB_OUTPUT
+          nightly=""
+          if [ "${{steps.nightly.outputs.id}}" != "" ]; then
+            nightly=$(echo "${{steps.nightly.outputs.name}}" | perl -pe '($_)=/([0-9]+([.][0-9]+)+)/')
           fi
+          # a stable release (release.yml) can be published with a higher version
+          # than the running nightly series, so continue from whichever is newer
+          stable=$(git tag --list '[0-9]*' | sort -V | tail -n 1)
+          tag=$(printf '%s\n' "$nightly" "$stable" | grep . | sort -V | tail -n 1)
+          echo "Previous version: $tag (nightly: ${nightly:-none}, stable: ${stable:-none})"
+          echo "tag=$tag" >> $GITHUB_OUTPUT
+          echo "stable=$stable" >> $GITHUB_OUTPUT
 
       - name: "Get next version"
         id: semvers
@@ -94,30 +98,67 @@ jobs:
         with:
           dotnet-version: 8.0.403
 
-      - name: Download previous release to create delta
-        uses: robinraju/release-downloader@v1.3
-        with:
-          token: ${{ secrets.MY_TOKEN }}
-          repository: ${{ github.repository }}
-          latest: true
-          fileName: "*"
-          # Relative path under $GITHUB_WORKSPACE to place the downloaded file(s)
-          # It will create the target directory automatically if not present
-          # eg: out-file-path: "my-downloads" => It will create directory $GITHUB_WORKSPACE/my-downloads
-          out-file-path: "bin/Deployment/Releases"
+      # vpk (velopack) is pinned in .config/dotnet-tools.json and run by the publish
+      - name: Restore dotnet tools
+        run: dotnet tool restore
 
-      - name: Build LibObs
-        run: .\\build-libobs.cmd
-        shell: cmd
+      # the previous full package is what the delta package is built against. with --pre
+      # the newest version across the stable and nightly releases is taken, the same set
+      # of releases the app itself reads on the nightly channel. when it cannot be
+      # fetched (no velopack package yet, or the release lost its package) the build
+      # goes on without a delta rather than failing: vpk pack then writes a fresh
+      # releases.win.json listing only the new full package, which repairs the release
+      - name: Download previous release to create delta
+        id: download
+        continue-on-error: true
+        run: dotnet vpk download github --repoUrl https://github.com/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }} --pre --outputDir bin/Deployment/Releases
+
+      # a failed download can leave a manifest behind that still lists the package it
+      # could not fetch, and vpk pack would carry that entry into the new release
+      - name: Discard partial download
+        if: steps.download.outcome == 'failure'
+        shell: bash
+        run: |
+          echo "::warning::Previous package could not be downloaded, building without a delta"
+          rm -rf bin/Deployment/Releases
+
+      # libobs is built once per version of build-libobs.cmd and kept on the
+      # "libobs" release, so this normally only downloads it (see libobs.yml)
+      - name: Get LibObs
+        uses: ./.github/actions/libobs
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build RePlays
         env:
           CI: false
-        run: dotnet publish /p:Configuration=Release /p:Version=${{needs.prep.outputs.version}} /p:PublishProfile=FolderProfile -v d
+        run: dotnet publish /p:Configuration=Release /p:Version=${{needs.prep.outputs.version}} /p:UpdateChannel=Nightly /p:PublishProfile=FolderProfile -v d
 
       - name: Append version to setup file
-        run: ren ./bin/Deployment/Releases/RePlaysSetup.exe RePlaysSetup-${{needs.prep.outputs.version}}.exe
+        run: ren ./bin/Deployment/Releases/RePlays-win-Setup.exe RePlaysSetup-${{needs.prep.outputs.version}}.exe
 
+      # the new packages are uploaded before anything is deleted or the tag is moved,
+      # so a failure in the steps below leaves the previous nightly intact and
+      # installable instead of a release with no package at all
+      - name: Create prerelease
+        uses: softprops/action-gh-release@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          tag_name: "nightly"
+          prerelease: true
+          # the notes are written by the step below, once the tag has moved
+          generate_release_notes: false
+          name: ${{ format('Nightly RePlays v{0}', needs.prep.outputs.version )}}
+          body: "Nightly release, built with the latest and potentially breaking changes, test at your own risk."
+          files: |
+            ./bin/Deployment/Releases/RELEASES
+            ./bin/Deployment/Releases/releases.win.json
+            ./bin/Deployment/Releases/RePlaysSetup-${{needs.prep.outputs.version}}.exe
+            ./bin/Deployment/Releases/RePlays-${{needs.prep.outputs.version}}-full.nupkg
+            ./bin/Deployment/Releases/RePlays-${{needs.prep.outputs.version}}-delta.nupkg
+
+      # only moved once the release is up, so the "no new commits" check in prep
+      # keeps retrying commits that a failed run never shipped
       - name: Update nightly tag
         uses: richardsimko/update-tag@v1
         with:
@@ -125,24 +166,53 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Delete old prerelease deltas
+      # the notes list everything since the latest stable release. they are generated
+      # here rather than by the release step because the range ends at the nightly
+      # tag, which only points at this build after the step above, and because the
+      # previous tag is given explicitly: left to pick it, GitHub took the tag of the
+      # "libobs" release and the notes shrank to the few commits since it
+      - name: Write release notes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          STABLE: ${{ needs.prep.outputs.stable }}
         run: |
-          gh release delete-asset "nightly" "RePlays-${{needs.prep.outputs.oldversion}}-full.nupkg" &&
-          gh release delete-asset "nightly" "RePlays-${{needs.prep.outputs.oldversion}}-delta.nupkg"
+          args=(-f tag_name=nightly)
+          if [[ -n "$STABLE" ]]; then args+=(-f "previous_tag_name=$STABLE"); fi
+          echo "Nightly release, built with the latest and potentially breaking changes, test at your own risk." > notes.md
+          echo >> notes.md
+          gh api --method POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" "${args[@]}" --jq .body >> notes.md
+          gh release edit nightly --notes-file notes.md
+
+      # releases.win.json now only lists the new version, so every other package is
+      # unreachable and just takes up space. matching on the name rather than the
+      # previous version tolerates a nightly that never got a delta (the first
+      # velopack build) or already lost its packages
+      - name: Delete old nightly packages
+        shell: bash
+        run: |
+          gh release view nightly --json assets --jq '.assets[].name' \
+            | grep -E '^RePlays-.*\.nupkg$' \
+            | { grep -v -F -e "RePlays-${{needs.prep.outputs.version}}-full.nupkg" -e "RePlays-${{needs.prep.outputs.version}}-delta.nupkg" || true; } \
+            | while read -r asset; do
+                echo "Deleting $asset"
+                gh release delete-asset nightly "$asset" --yes
+              done
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Create prerelease
-        uses: softprops/action-gh-release@v2
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          tag_name: "nightly"
-          prerelease: true
-          generate_release_notes: true
-          name: ${{ format('Nightly RePlays v{0}', needs.prep.outputs.version )}}
-          body: "Nightly release, built with the latest and potentially breaking changes, test at your own risk."
-          files: |
-            ./bin/Deployment/Releases/RELEASES
-            ./bin/Deployment/Releases/RePlaysSetup-${{needs.prep.outputs.version}}.exe
-            ./bin/Deployment/Releases/RePlays-${{needs.prep.outputs.version}}-full.nupkg
-            ./bin/Deployment/Releases/RePlays-${{needs.prep.outputs.version}}-delta.nupkg
+      # the setup executables are the only assets that survive from one nightly
+      # to the next, so keep the three most recent ones and drop the rest
+      - name: Prune old nightly setup executables
+        shell: bash
+        run: |
+          gh release view nightly --json assets --jq '.assets[].name' \
+            | grep -E '^RePlaysSetup-[0-9]+(\.[0-9]+)+\.exe$' \
+            | sort -V \
+            | head -n -3 \
+            | while read -r asset; do
+                echo "Deleting $asset"
+                gh release delete-asset nightly "$asset" --yes
+              done
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

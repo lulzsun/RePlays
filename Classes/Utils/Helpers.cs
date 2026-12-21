@@ -125,11 +125,53 @@ namespace RePlays.Utils {
             return tempSaveDir;
         }
 
+        static string cfgFolder;
+        static readonly object cfgFolderLock = new();
+
+        // settings, logs, detections and the webview profile. they used to live in the install
+        // folder (cfg next to the current version), which velopack's setup wipes when it installs
+        // over an existing install. an installed RePlays keeps them in the roaming AppData folder
+        // (AppData/Roaming/RePlays) instead and moves what it finds in the old place there once.
+        // a development build is not installed and keeps using the cfg folder next to its output
         public static string GetCfgFolder() {
-            var cfgDir = Path.Join(GetStartupPath(), @"../cfg/");
-            if (!Directory.Exists(cfgDir))
-                Directory.CreateDirectory(cfgDir);
-            return cfgDir;
+            lock (cfgFolderLock) {
+                if (cfgFolder != null) return cfgFolder;
+                var legacyDir = Path.GetFullPath(Path.Join(GetStartupPath(), @"../cfg/"));
+                var installed = File.Exists(Path.Join(GetStartupPath(), @"../Update.exe"));
+                if (!installed) {
+                    Directory.CreateDirectory(legacyDir);
+                    return cfgFolder = legacyDir;
+                }
+                var dir = Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"RePlays/");
+                string moved = null;
+                if (!File.Exists(Path.Join(dir, "userSettings.json")) && File.Exists(Path.Join(legacyDir, "userSettings.json"))) {
+                    try {
+                        CopyDirectory(legacyDir, dir);
+                        moved = $"Moved the cfg folder from {legacyDir} to {dir}";
+                        try {
+                            Directory.Delete(legacyDir, true);
+                        }
+                        catch (Exception exception) {
+                            moved += $" (the old folder could not be removed: {exception.Message})";
+                        }
+                    }
+                    catch (Exception exception) {
+                        moved = $"Could not move the cfg folder from {legacyDir} to {dir}: {exception.Message}";
+                    }
+                }
+                Directory.CreateDirectory(dir);
+                cfgFolder = dir;
+                if (moved != null) Logger.WriteLine(moved);
+                return cfgFolder;
+            }
+        }
+
+        static void CopyDirectory(string source, string destination) {
+            Directory.CreateDirectory(destination);
+            foreach (var file in Directory.EnumerateFiles(source))
+                File.Copy(file, Path.Join(destination, Path.GetFileName(file)), true);
+            foreach (var directory in Directory.EnumerateDirectories(source))
+                CopyDirectory(directory, Path.Join(destination, Path.GetFileName(directory)));
         }
 
         public static string GetResourcesFolder() {
@@ -223,41 +265,41 @@ namespace RePlays.Utils {
             SettingsService.SaveSettings();
         }
 
+        static readonly StringComparer pathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+        // videos that failed to probe or thumbnail are not retried until their file changes
+        static readonly Dictionary<string, (long length, DateTime lastWrite)> failedProbes = [];
+        static readonly Dictionary<string, (long length, DateTime lastWrite)> failedThumbnails = [];
+
+        static bool HasFailedBefore(Dictionary<string, (long length, DateTime lastWrite)> failures, FileInfo file) {
+            lock (failures)
+                return failures.TryGetValue(file.FullName, out var seen) && seen == (file.Length, file.LastWriteTimeUtc);
+        }
+
+        static void RememberFailure(Dictionary<string, (long length, DateTime lastWrite)> failures, FileInfo file) {
+            lock (failures) failures[file.FullName] = (file.Length, file.LastWriteTimeUtc);
+        }
+
         public static VideoList GetAllVideos(string game, string sortBy, bool isVideoList, bool isRePlaysWebView = false) {
+            if (sortBy is not ("Latest" or "Oldest" or "Smallest" or "Largest")) return null;
+
             var videoExtensions = new[] { ".mp4", ".mkv", ".mov", ".flv" };
+            string[] thumbnailExtensions = [".jpg", ".webp", ".png"];
+            string playsFolder = GetPlaysFolder();
+
+            // thumbnails are looked up in this one listing, a File.Exists per video is slow on hard drives
             List<FileInfo> allfiles = [];
-            switch (sortBy) {
-                case "Latest":
-                    allfiles = new DirectoryInfo(GetPlaysFolder())
-                        .EnumerateFiles("*.*", SearchOption.AllDirectories)
-                        .Where(file => videoExtensions.Any(file.Extension.Equals))
-                        .OrderByDescending(file => file.CreationTime)
-                        .ToList();
-                    break;
-                case "Oldest":
-                    allfiles = new DirectoryInfo(GetPlaysFolder())
-                        .EnumerateFiles("*.*", SearchOption.AllDirectories)
-                        .Where(file => videoExtensions.Any(file.Extension.Equals))
-                        .OrderBy(file => file.CreationTime)
-                        .ToList();
-                    break;
-                case "Smallest":
-                    allfiles = new DirectoryInfo(GetPlaysFolder())
-                        .EnumerateFiles("*.*", SearchOption.AllDirectories)
-                        .Where(file => videoExtensions.Any(file.Extension.Equals))
-                        .OrderBy(file => file.Length)
-                        .ToList();
-                    break;
-                case "Largest":
-                    allfiles = new DirectoryInfo(GetPlaysFolder())
-                        .EnumerateFiles("*.*", SearchOption.AllDirectories)
-                        .Where(file => videoExtensions.Any(file.Extension.Equals))
-                        .OrderByDescending(file => file.Length)
-                        .ToList();
-                    break;
-                default:
-                    return null;
+            HashSet<string> thumbnails = new(pathComparer);
+            foreach (FileInfo file in new DirectoryInfo(playsFolder).EnumerateFiles("*.*", SearchOption.AllDirectories)) {
+                if (videoExtensions.Any(file.Extension.Equals)) allfiles.Add(file);
+                else if (thumbnailExtensions.Any(file.Extension.Equals)) thumbnails.Add(file.FullName);
             }
+            allfiles = (sortBy switch {
+                "Latest" => allfiles.OrderByDescending(file => file.CreationTime),
+                "Oldest" => allfiles.OrderBy(file => file.CreationTime),
+                "Smallest" => allfiles.OrderBy(file => file.Length),
+                _ => allfiles.OrderByDescending(file => file.Length),
+            }).ToList();
 
             VideoList videoList = new() {
                 game = game,
@@ -268,21 +310,24 @@ namespace RePlays.Utils {
                 corrupted = []
             };
 
-            Logger.WriteLine($"Found '{allfiles.Count}' video files in {GetPlaysFolder()}");
+            Logger.WriteLine($"Found '{allfiles.Count}' video files in {playsFolder}");
 
             foreach (FileInfo file in allfiles) {
                 var fileWithoutExt = Path.GetFileNameWithoutExtension(file.FullName);
                 if (!(fileWithoutExt.EndsWith("-ses") || fileWithoutExt.EndsWith("-man") || fileWithoutExt.EndsWith("-clp")) || !file.Exists) continue;
                 if (RecordingService.IsRecording && RecordingService.GetCurrentSession().VideoSavePath.Equals(file.FullName)) continue;
 
+                bool probeFailed = HasFailedBefore(failedProbes, file);
+
                 Video video = new() {
                     size = file.Length,
-                    metadata = GetOrCreateMetadata(file.FullName),
+                    metadata = GetOrCreateMetadata(file.FullName, !probeFailed),
                     date = file.CreationTime,
                     fileName = Path.GetFileName(file.FullName),
                     game = Path.GetFileName(Path.GetDirectoryName(file.FullName)),
                 };
 
+                if (!probeFailed && (video.metadata.duration == 0 || video.metadata.fps == 0)) RememberFailure(failedProbes, file);
 
                 video.folder = "https://videos.replays.app/";
 
@@ -299,8 +344,16 @@ namespace RePlays.Utils {
 
                 if (!game.Equals(Path.GetFileName(Path.GetDirectoryName(file.FullName))) && !game.Equals("All Games")) continue;
 
-                var thumb = GetOrCreateThumbnail(file.FullName, video.metadata.duration);
-                if (!File.Exists(thumb)) continue;
+                string thumbsDir = Path.Combine(file.DirectoryName, ".thumbs");
+                var thumb = thumbnailExtensions.Select(ext => Path.Combine(thumbsDir, fileWithoutExt + ext)).FirstOrDefault(thumbnails.Contains);
+                if (thumb == null) {
+                    if (HasFailedBefore(failedThumbnails, file)) continue;
+                    thumb = GetOrCreateThumbnail(file.FullName, video.metadata.duration);
+                    if (!File.Exists(thumb)) {
+                        RememberFailure(failedThumbnails, file);
+                        continue;
+                    }
+                }
                 video.thumbnail = Path.GetFileName(thumb);
 
                 if (fileWithoutExt.EndsWith("-ses") || fileWithoutExt.EndsWith("-man")) {
@@ -364,7 +417,7 @@ namespace RePlays.Utils {
                 RedirectStandardError = true,
                 UseShellExecute = false,
                 FileName = Path.Join(GetFFmpegFolder(), "ffprobe"),
-                Arguments = string.Format("-v 0 -select_streams v:0 -show_entries stream=avg_frame_rate -of csv=\"p=0\" \"{0}\"", videoPath),
+                Arguments = string.Format("-i \"{0}\" -select_streams v:0 -show_entries stream=avg_frame_rate -v quiet -of csv=\"p = 0\"", videoPath),
             };
 
             var process = new Process {
@@ -372,40 +425,20 @@ namespace RePlays.Utils {
             };
             process.Start();
             string stdout = "", stderr = "";
-            double fps = 0;
+            double fps;
             try {
-                stdout = process.StandardOutput.ReadToEnd().Trim(); // .Trim() to remove any whitespace/newline
-                stderr = process.StandardError.ReadToEnd(); // Read stderr for debugging if needed
-
-                // ffprobe typically returns FPS as a fraction (e.g., "30000/1001" for 29.97 FPS)
-                // We need to parse this fraction.
-                if (!string.IsNullOrEmpty(stdout)) {
-                    if (stdout.Contains('/')) {
-                        string[] parts = stdout.Split('/');
-                        if (parts.Length == 2 && double.TryParse(parts[0], CultureInfo.InvariantCulture, out double numerator) &&
-                            double.TryParse(parts[1], CultureInfo.InvariantCulture, out double denominator) && denominator != 0) {
-                            fps = numerator / denominator;
-                        }
-                        else {
-                            Logger.WriteLine($"Could not parse FPS fraction '{stdout}' for video '{Path.GetFileName(videoPath)}'.");
-                        }
-                    }
-                    else if (double.TryParse(stdout, CultureInfo.InvariantCulture, out fps)) {
-                        // It might occasionally return a direct float if the rate is exact (e.g., "30.0")
-                    }
-                    else {
-                        Logger.WriteLine($"Could not parse FPS output '{stdout}' as a number or fraction for video '{Path.GetFileName(videoPath)}'.");
-                    }
-                }
-                else {
-                    Logger.WriteLine($"No FPS output from ffprobe for video '{Path.GetFileName(videoPath)}'. This might indicate no video stream or an issue with the file.");
-                }
+                stdout = process.StandardOutput.ReadToEnd().Trim();
+                stderr = process.StandardError.ReadToEnd();
+                // ffprobe reports the frame rate as a fraction, e.g. "60/1" or "30000/1001"
+                string[] fraction = stdout.Split('/');
+                fps = double.Parse(fraction[0], CultureInfo.InvariantCulture);
+                if (fraction.Length == 2) fps /= double.Parse(fraction[1], CultureInfo.InvariantCulture);
+                if (double.IsNaN(fps) || double.IsInfinity(fps)) fps = 0;
             }
             catch (Exception e) {
-                Logger.WriteLine($"Issue retrieving FPS of video '{Path.GetFileName(videoPath)}'. Exception: '{e.Message}'");
-                Logger.WriteLine($"Arguments: {startInfo.Arguments}");
-                Logger.WriteLine($"ffprobe output (stdout): {stdout}");
-                Logger.WriteLine($"ffprobe output (stderr): {stderr}");
+                Logger.WriteLine($"Issue retrieving fps of video? exception: '{e.Message}'");
+                Logger.WriteLine($"arguments: {startInfo.Arguments}");
+                Logger.WriteLine($"reason: {stdout + stderr}");
                 fps = 0;
             }
             process.WaitForExit();
@@ -463,7 +496,8 @@ namespace RePlays.Utils {
             return thumbnailPath;
         }
 
-        private static readonly Object _metafileLock = new();
+        private static readonly object _metafileLock = new();
+
         public static VideoMetadata GetMetadata(string videoPath) {
             lock (_metafileLock) {
                 string thumbsDir = Path.Combine(Path.GetDirectoryName(videoPath), ".thumbs/");
@@ -485,13 +519,32 @@ namespace RePlays.Utils {
             }
         }
 
-        public static VideoMetadata GetOrCreateMetadata(string videoPath) {
+        // Probing the file the recorder is still writing yields no duration (mp4 has
+        // no moov atom yet) or a partial one, so it must wait until the recording stops.
+        private static bool IsBeingRecorded(string videoPath) {
+            return RecordingService.IsRecording &&
+                string.Equals(RecordingService.GetCurrentSession()?.VideoSavePath, videoPath, StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static VideoMetadata GetOrCreateMetadata(string videoPath, bool probe = true) {
             lock (_metafileLock) {
                 string thumbsDir = Path.Combine(Path.GetDirectoryName(videoPath), ".thumbs/");
                 string metadataPath = Path.Combine(thumbsDir, Path.GetFileNameWithoutExtension(videoPath) + ".metadata");
                 var metadata = GetMetadata(videoPath);
 
                 if (metadata != null) {
+                    // a metadata created while its video was still recording has no
+                    // duration yet, and one created before fps was tracked has no fps -
+                    // fill them in once the file is finished
+                    if (probe && (metadata.duration == 0 || metadata.fps == 0) && !IsBeingRecorded(videoPath)) {
+                        var probedDuration = metadata.duration > 0 ? metadata.duration : GetVideoDuration(videoPath);
+                        var probedFps = probedDuration > 0 ? GetVideoFps(videoPath) : 0;
+                        if (probedDuration != metadata.duration || probedFps != metadata.fps) {
+                            metadata.duration = probedDuration;
+                            metadata.fps = probedFps;
+                            File.WriteAllText(metadataPath, JsonSerializer.Serialize(metadata));
+                        }
+                    }
                     return metadata;
                 }
 
@@ -499,11 +552,8 @@ namespace RePlays.Utils {
 
                 if (!Directory.Exists(thumbsDir)) Directory.CreateDirectory(thumbsDir);
 
-                var duration = GetVideoDuration(videoPath);
-                if (duration != 0) {
-                    metadata.duration = duration;
-                    metadata.fps = GetVideoFps(videoPath);
-                }
+                metadata.duration = !probe || IsBeingRecorded(videoPath) ? 0 : GetVideoDuration(videoPath);
+                metadata.fps = metadata.duration > 0 ? GetVideoFps(videoPath) : 0;
                 metadata.filePath = metadataPath;
 
                 Logger.WriteLine($"Created video metadata for '{Path.GetFileName(videoPath)}'");
@@ -512,21 +562,12 @@ namespace RePlays.Utils {
             }
         }
 
-        public static VideoMetadata UpdateMetadata(string videoPath, VideoMetadata metadata) {
+        public static VideoMetadata UpdateMetadata(string videoPath, Action<VideoMetadata> update) {
             lock (_metafileLock) {
-                string json = JsonSerializer.Serialize(metadata);
-                File.WriteAllText(metadata.filePath, json);
+                var metadata = GetOrCreateMetadata(videoPath);
+                update(metadata);
+                File.WriteAllText(metadata.filePath, JsonSerializer.Serialize(metadata));
                 return metadata;
-            }
-        }
-
-        public static VideoMetadata UpdateMetadata(string videoPath, Action<VideoMetadata> metadata) {
-            lock (_metafileLock) {
-                var meta = GetOrCreateMetadata(videoPath);
-                metadata(meta);
-                string json = JsonSerializer.Serialize(meta);
-                File.WriteAllText(meta.filePath, json);
-                return meta;
             }
         }
 
@@ -540,40 +581,6 @@ namespace RePlays.Utils {
             foreach (string metaFile in metaFilesToDelete) {
                 Logger.WriteLine($"Deleting file: {metaFile}");
                 File.Delete(metaFile);
-            }
-        }
-
-        public static void BackupBookmarks(string videoName, string json) {
-            try {
-                Logger.WriteLine($"Backing up bookmarks for video: {videoName}");
-                string BookmarkBackupFilePath = Path.Join(GetTempFolder(), videoName + "_bookmarks.bak");
-                Logger.WriteLine($"Backup file location: {BookmarkBackupFilePath}");
-                File.WriteAllText(BookmarkBackupFilePath, json);
-            }
-            catch (Exception ex) {
-                Logger.WriteLine($"Could not backup {videoName}. Exception: {ex.Message}");
-            }
-        }
-
-        public static void LoadBackupBookmarks() {
-            try {
-                string[] bookmarkBackupFiles = Directory.GetFiles(GetTempFolder(), "*_bookmarks.bak", SearchOption.TopDirectoryOnly);
-                if (bookmarkBackupFiles.Length == 0) return;
-                Logger.WriteLine($"Loading {bookmarkBackupFiles.Length} bookmark backups");
-                foreach (string bookmarkBackupFile in bookmarkBackupFiles) {
-                    Logger.WriteLine($"Loading {bookmarkBackupFile}");
-                    string json = File.ReadAllText(bookmarkBackupFile);
-                    //WebMessage webMessage = new() {
-                    //    message = "SetBookmarks",
-                    //    data = json
-                    //};
-                    //WebMessage.SendMessage(JsonSerializer.Serialize(webMessage));
-                    File.Delete(bookmarkBackupFile);
-                    Logger.WriteLine($"Successfully applied backups for {bookmarkBackupFile}");
-                }
-            }
-            catch (Exception ex) {
-                Logger.WriteLine($"Could not load backup bookmarks. Exception: {ex.Message}");
             }
         }
 
@@ -729,6 +736,49 @@ namespace RePlays.Utils {
             }
         }
 
+        // deletes thumbnails and metadata in .thumbs folders whose video no longer exists
+        public static void PurgeOrphanedThumbs() {
+            try {
+                string[] thumbsExtensions = [".jpg", ".webp", ".png", ".metadata"];
+                HashSet<string> videos = new(pathComparer);
+                List<FileInfo> thumbsFiles = [];
+                foreach (FileInfo file in new DirectoryInfo(GetPlaysFolder()).EnumerateFiles("*.*", SearchOption.AllDirectories)) {
+                    if (Path.GetFileName(file.DirectoryName) != ".thumbs") videos.Add(Path.Combine(file.DirectoryName, Path.GetFileNameWithoutExtension(file.Name)));
+                    else if (thumbsExtensions.Contains(file.Extension)) thumbsFiles.Add(file);
+                }
+
+                int purged = 0;
+                HashSet<string> purgedFolders = new(pathComparer);
+                foreach (FileInfo file in thumbsFiles) {
+                    string gameFolder = Path.GetDirectoryName(file.DirectoryName);
+                    if (videos.Contains(Path.Combine(gameFolder, Path.GetFileNameWithoutExtension(file.Name)))) continue;
+                    // a recent file may belong to a video that is still being written
+                    if (DateTime.UtcNow - file.LastWriteTimeUtc < TimeSpan.FromHours(1)) continue;
+                    try {
+                        file.Delete();
+                        purgedFolders.Add(file.DirectoryName);
+                        purged++;
+                    }
+                    catch (Exception e) {
+                        Logger.WriteLine($"Failed to delete {file.FullName} : {e.Message}");
+                    }
+                }
+
+                // Directory.Delete only removes a folder that is empty
+                foreach (string thumbsFolder in purgedFolders) {
+                    try {
+                        lock (_metafileLock) Directory.Delete(thumbsFolder);
+                    }
+                    catch (Exception) { }
+                }
+
+                if (purged > 0) Logger.WriteLine($"Purged {purged} thumbnail and metadata files without a video");
+            }
+            catch (Exception e) {
+                Logger.WriteLine($"Failed to purge thumbnails and metadata without a video: {e.Message}");
+            }
+        }
+
         public static void PurgeTempVideos() {
             var tempVideos = Directory.GetFiles(GetTempFolder(), "*.mp4*", SearchOption.AllDirectories);
 
@@ -792,7 +842,14 @@ namespace RePlays.Utils {
         }
 
         public static bool IsValidAspectRatio(int width, int height) {
-            return new[] { "64:27", "43:18", "21:9", "16:10", "16:9", "4:3", "32:9" }.Contains(GetAspectRatio(width, height));
+            if (width <= 0 || height <= 0)
+                return false;
+
+            // standard gaming aspect ratios: 5:4, 4:3, 3:2, 16:10, 16:9, 21:9 variants (64:27, 43:18, 12:5), 32:9
+            double[] validRatios = { 5 / 4d, 4 / 3d, 3 / 2d, 16 / 10d, 16 / 9d, 64 / 27d, 43 / 18d, 12 / 5d, 32 / 9d };
+            double ratio = width / (double)height;
+            // tolerance catches near-standard resolutions (e.g. 1366x768, 1360x768) that don't reduce to an exact ratio
+            return validRatios.Any(valid => Math.Abs(ratio - valid) < 0.01);
         }
 
         public static IEnumerable<(T item, int index)> WithIndex<T>(this IEnumerable<T> source) {

@@ -30,14 +30,19 @@ namespace RePlays.Services {
             }
         }
 
-        public static void SaveBookmarks() {
+        public static void SaveBookmarks(string videoPath) {
             if (bookmarks.Count == 0) return;
             Logger.WriteLine($"Saving {bookmarks.Count} bookmarks to metadata file");
 
-            Functions.UpdateMetadata(RecordingService.GetCurrentSession().VideoSavePath, metadata => {
-                metadata.bookmarks.AddRange(bookmarks);
-            });
-            bookmarks.Clear();
+            try {
+                Functions.UpdateMetadata(videoPath, metadata => {
+                    metadata.bookmarks.AddRange(bookmarks);
+                });
+                bookmarks.Clear();
+            }
+            catch (Exception e) {
+                Logger.WriteLine($"Bookmark status: Failed with exception {e.Message}");
+            }
         }
     }
 

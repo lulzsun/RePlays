@@ -140,7 +140,7 @@ namespace RePlays.Utils {
             bool success = SendWebSocketMessage(html);
             if (!success) {
                 // if message was not successful (interface was probably minimized), save to list to show later
-                modalList.Add(context, html);
+                modalList[context] = html;
             }
         }
 

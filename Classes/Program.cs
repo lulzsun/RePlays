@@ -10,13 +10,13 @@ using System.Text;
 using RePlays.Utils;
 using RePlays.Services;
 using static RePlays.Utils.Functions;
+using Velopack;
 
 #if !WINDOWS
 using System.IO;
 using RePlays.Classes.Utils;
 using RePlays.Recorders;
 #else
-using Squirrel;
 using System.Windows.Forms;
 #endif
 
@@ -64,6 +64,19 @@ namespace RePlays {
                 }
             };
 
+            // velopack handles its lifecycle arguments here and exits: --veloapp-* from its own
+            // installer and updater, and the --squirrel-* ones the squirrel updater of an older
+            // RePlays passes while it installs this version. this has to happen before the single
+            // instance check below, the instance being updated still owns the mutex. on a plain
+            // launch this also installs an update that was downloaded but not applied yet, by
+            // restarting into the new version. that is skipped on an install squirrel laid out,
+            // there the migration done by "Update.exe start" (see Updater.Restart) takes care of it
+            VelopackApp.Build()
+                .SetLogger(new VelopackLogger())
+                .OnFirstRun(_ => Updater.firstRunAfterSetup = true)
+                .SetAutoApplyOnStartup(!Updater.IsSquirrelLayout())
+                .Run();
+
             // prevent multiple instances
             var mutex = new Mutex(true, @"Global\RePlays", out var createdNew);
             if (!createdNew) {
@@ -82,25 +95,35 @@ namespace RePlays {
             }
 
             SettingsService.LoadSettings();
+            Updater.ApplyBuildChannel();
             SettingsService.UpdateGpuManufacturer();
             SettingsService.SaveSettings();
             StorageService.ManageStorage();
             KeybindService.Start();
             PurgeTempVideos();
+            System.Threading.Tasks.Task.Run(PurgeOrphanedThumbs);
+            Updater.RemoveSquirrelLeftovers();
             Updater.CheckForUpdates();
+
+            // Deadlock match stats can become available after the game (or RePlays)
+            // closed; sweep shortly after startup and then every half hour. The first
+            // sweep is delayed so the frontend is up to receive backfilled bookmarks
+            // directly instead of via the backup-file path. Sweeps are near-free when
+            // the pending queue is empty.
+            System.Threading.Tasks.Task.Run(async () => {
+                await System.Threading.Tasks.Task.Delay(30 * 1000);
+                while (true) {
+                    try {
+                        Integrations.DeadlockIntegration.SweepPendingStats();
+                    }
+                    catch (Exception ex) {
+                        Logger.WriteLine($"Deadlock stats sweep failed: {ex.Message}");
+                    }
+                    await System.Threading.Tasks.Task.Delay(30 * 60 * 1000);
+                }
+            });
 #if WINDOWS
             ScreenSize.UpdateMaximumScreenResolution();
-            // squirrel configuration
-            try {
-                SquirrelAwareApp.HandleEvents(
-                    onInitialInstall: (_, tools) => tools.CreateShortcutForThisExe(),
-                    onAppUpdate: (_, tools) => tools.CreateShortcutForThisExe(),
-                    onAppUninstall: (_, tools) => tools.RemoveShortcutForThisExe()
-                );
-            }
-            catch (Exception exception) {
-                Logger.WriteLine(exception.ToString());
-            }
 
             Application.SetHighDpiMode(HighDpiMode.SystemAware);
             Application.EnableVisualStyles();

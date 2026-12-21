@@ -47,11 +47,15 @@ declare global {
     thumbnail: string;
     metadata: {
       duration: number;
+      fps?: number;
       kills?: number;
       assists?: number;
       deaths?: number;
       champion?: string;
       win?: boolean;
+      matchId?: number;
+      // times are in seconds from the start of the video
+      bookmarks?: { type: BookmarkType; time: number }[];
     };
     folder: string;
   }

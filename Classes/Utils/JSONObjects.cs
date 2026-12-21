@@ -2,6 +2,7 @@ using RePlays.Services;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text.Json.Serialization;
 
 namespace RePlays.Utils {
     public class VideoList {
@@ -32,19 +33,40 @@ namespace RePlays.Utils {
         public int deaths { get; set; }
         public string champion { get; set; }
         public bool? win { get; set; }
+        // the game's own id for the match this video holds (e.g. a Deadlock match id),
+        // so stats can be (re)fetched for the video long after it was recorded
+        public long? matchId { get; set; }
     }
 
     public class VideoMetadata {
+        // where this metadata was loaded from; set by GetMetadata/GetOrCreateMetadata,
+        // not persisted into the file itself
+        [JsonIgnore]
         public string filePath { get; set; }
         public double duration { get; set; }
         public double fps { get; set; }
         public GameHistory gameHistory { get; set; }
+        // bookmark times are in seconds from the start of the video
         public List<Bookmark> bookmarks { get; set; }
 
         public VideoMetadata() {
             gameHistory = new GameHistory();
             bookmarks = [];
         }
+
+        // metadata files written before gameHistory existed keep these stats at the top level
+        [JsonPropertyName("kills"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int? legacyKills { get => null; set { if (value != null) gameHistory.kills = value.Value; } }
+        [JsonPropertyName("assists"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int? legacyAssists { get => null; set { if (value != null) gameHistory.assists = value.Value; } }
+        [JsonPropertyName("deaths"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int? legacyDeaths { get => null; set { if (value != null) gameHistory.deaths = value.Value; } }
+        [JsonPropertyName("champion"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string legacyChampion { get => null; set { if (value != null) gameHistory.champion = value; } }
+        [JsonPropertyName("win"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? legacyWin { get => null; set { if (value != null) gameHistory.win = value; } }
+        [JsonPropertyName("matchId"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public long? legacyMatchId { get => null; set { if (value != null) gameHistory.matchId = value; } }
     }
 
     public class VideoSortSettings {
@@ -66,11 +88,18 @@ namespace RePlays.Utils {
                 _launchStartup = value;
 #if WINDOWS
                 try {
-                    using (var manager = new Squirrel.UpdateManager(Environment.GetEnvironmentVariable("LocalAppData") + @"\RePlays\packages")) {
+                    // velopack creates and removes the desktop and start menu shortcuts itself, but
+                    // launching at startup is a user setting so that shortcut is still managed here.
+                    // it is refreshed on every launch (settings are loaded at startup), which also
+                    // restores it after the migration from squirrel removed every shortcut of the app
+                    if (Velopack.Locators.VelopackLocator.Current.CurrentlyInstalledVersion != null) {
+#pragma warning disable CS0618 // only the automatic desktop and start menu shortcuts are deprecated
+                        var shortcuts = new Velopack.Windows.Shortcuts();
                         if (_launchStartup == true)
-                            manager.CreateShortcutsForExecutable("RePlays.exe", Squirrel.ShortcutLocation.Startup, false);
+                            shortcuts.CreateShortcut("RePlays.exe", Velopack.Windows.ShortcutLocation.Startup, false, null);
                         else
-                            manager.RemoveShortcutsForExecutable("RePlays.exe", Squirrel.ShortcutLocation.Startup);
+                            shortcuts.DeleteShortcuts("RePlays.exe", Velopack.Windows.ShortcutLocation.Startup);
+#pragma warning restore CS0618
                     }
                 }
                 catch (Exception exception) {
