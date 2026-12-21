@@ -283,7 +283,7 @@ const handlePopState = function (e) {
     case "/sessions":
     default:
       if (url.startsWith("/player/")) {
-        playPauseVideo(decodeURIComponent(url.replace('/player/', '')));
+        playPauseVideo(decodeURIComponent(url.replace('/player/', '')), false);
       } else {
         showSessions(false);
       }

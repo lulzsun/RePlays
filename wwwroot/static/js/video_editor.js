@@ -15,16 +15,18 @@ let drag = null;           // what the mouse has hold of on the timeline: the se
 let contextTarget = null;  // the clip or bookmark that the context menu was opened on
 let opener = null;         // the card the video was opened from, which gets the focus back
 
-// Opens a video in the player, or leaves the player when there is none to open.
-const playPauseVideo = function (src) {
+// Opens a video in the player, or leaves the player when there is none to open. It gets its own
+// entry in the history, so that Back returns to the page it was opened from, unless the history
+// is what opened it.
+const playPauseVideo = function (src, push = true) {
   if (videoPath !== '') cleanUp();
   if (src === undefined) return;
 
-  // a card hands over the video's whole address, the address bar only its path
+  // the address may name the server that the videos come from
   const address = src.match(/^(.*:\/\/[^\/]+)\/+(.*)/);
   videoPath = (address ? address[2] : src).replace(/^\/+/, '');
   const encodedPath = videoPath.split('/').map(encodeURIComponent).join('/');
-  if (address) window.history.pushState('/player/' + encodedPath, '', '/player/' + encodedPath);
+  if (push) window.history.pushState('/player/' + encodedPath, '', '/player/' + encodedPath);
   videoElement.src = (address ? address[1] : '') + '/' + encodedPath;
 
   init();
