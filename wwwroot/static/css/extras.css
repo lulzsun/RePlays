@@ -29,7 +29,13 @@ html:not([data-input=pointer]) :focus::before,
     left: 0;
     width: 100%;
     height: 100%;
+    /*
+        Drawn just inside the edge of what it belongs to. A ring around the outside is cut off by
+        any box up the tree that clips or scrolls, whatever z-index it is given: a menu, a modal,
+        the row of tabs, the rail.
+    */
     outline: 3px solid #51a7e8;
+    outline-offset: -3px;
     animation: focus-animation 0.2s;
     z-index: 1000;
     /*
@@ -56,7 +62,7 @@ html[data-input=pointer] .focus-ring:focus-within::before {
 html:not([data-input=pointer]) input.focusable:not(.focus-ring-source, label.input *):focus,
 html:not([data-input=pointer]) label.input:focus-within {
     outline: 3px solid #51a7e8 !important;
-    outline-offset: 2px;
+    outline-offset: -3px;
 }
 
 /* the row already draws this control's ring, so it must not draw a second one */
