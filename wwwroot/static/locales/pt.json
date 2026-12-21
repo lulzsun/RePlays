@@ -58,12 +58,9 @@
       "advanced.displayCapture": "Usar Captura de Tela como Backup"
     },
     "editor": {
-      "clips": "Clipes"
     },
     "detection": {
       "title": "Detecção",
-      "heading": "Detecção de Jogos",
-      "desc": "Adicione arquivos .exe a estas listas para gerenciar o que é ou não gravado.",
       "whitelist": "Jogos gravados personalizados",
       "whitelist.hint": "Indique quais jogos você gostaria de tentar gravar. Em alguns casos, isso resolverá problemas de gravação.",
       "blacklist": "Nunca Gravar Estes Jogos",
@@ -72,7 +69,6 @@
     },
     "keybinds": {
       "title": "Atalhos",
-      "heading": "Teclas",
       "enable": "Habilitar"
     },
     "upload": {
@@ -111,8 +107,6 @@
     },
     "help": {
       "title": "Ajuda",
-      "heading": "Ajuda",
-      "desc": "Está enfrentando um problema com o aplicativo RePlays?",
       "issue": "Enviar um Problema",
       "issue.hint": "Reportar um bug no Github.",
       "issue.open": "Github",
@@ -125,7 +119,6 @@
     },
     "about": {
       "title": "Sobre",
-      "heading": "Sobre",
       "desc": "Esta versão está sendo atualmente mantida por lulzsun! Obrigado pelo apoio contínuo! 😍🤟",
       "pages": "Páginas do RePlays",
       "pages.project": "Página do Projeto:",

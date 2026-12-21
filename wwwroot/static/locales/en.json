@@ -83,7 +83,6 @@
     },
     "editor": {
       "title": "Editor",
-      "clips": "Clips",
       "reEncode": "Re-Encode",
       "encoder": "Encoder",
       "encoder.hint": "CPU: Better quality, slower encoding\nGPU: Faster encoding, lower quality",
@@ -95,8 +94,6 @@
     },
     "detection": {
       "title": "Detection",
-      "heading": "Game Detection",
-      "desc": "Add .exe files to these lists to manage what is and isn't recorded.",
       "whitelist": "Custom Recorded Games",
       "whitelist.hint": "Indicate which games you'd like to try to record. In some cases, this will solve recording issues.",
       "whitelist.empty": "No custom games added.",
@@ -108,7 +105,6 @@
     },
     "keybinds": {
       "title": "Keybinds",
-      "heading": "Keybinds",
       "desc": "Click a keybind, then press the keys it should use.",
       "none": "None",
       "listening": "Press any key...",
@@ -159,8 +155,6 @@
     },
     "help": {
       "title": "Help",
-      "heading": "Help",
-      "desc": "Experiencing an issue with RePlays app?",
       "issue": "Submit an Issue",
       "issue.hint": "Report a bug on Github.",
       "issue.open": "Github",
@@ -173,7 +167,6 @@
     },
     "about": {
       "title": "About",
-      "heading": "About",
       "desc": "This version is currently being maintained by lulzsun! Thanks for the continued support! 😍🤟",
       "pages": "RePlays Pages",
       "pages.project": "Project Page:",

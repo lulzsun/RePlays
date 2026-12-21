@@ -58,12 +58,9 @@
       "advanced.displayCapture": "Utiliser la Capture d'Écran comme Sauvegarde"
     },
     "editor": {
-      "clips": "Clips"
     },
     "detection": {
       "title": "Détection",
-      "heading": "Détection de Jeu",
-      "desc": "Ajouter des fichiers .exe à ces listes pour gérer ce qui est enregistré et ce qui ne l'est pas.",
       "whitelist": "Jeux Enregistrés Personnalisés",
       "whitelist.hint": "Indiquez quels jeux vous souhaitez essayer d'enregistrer. Dans certains cas, cela résoudra les problèmes d'enregistrement.",
       "blacklist": "Ne Jamais Enregistrer Ces Jeux",
@@ -72,7 +69,6 @@
     },
     "keybinds": {
       "title": "Raccourcis",
-      "heading": "Raccourcis",
       "enable": "Activer"
     },
     "upload": {
@@ -111,8 +107,6 @@
     },
     "help": {
       "title": "Aide",
-      "heading": "Aide",
-      "desc": "Rencontrez-vous un problème avec l'application RePlays?",
       "issue": "Soumettre un Problème",
       "issue.hint": "Signalez un bug sur Github.",
       "issue.open": "Github",
@@ -125,7 +119,6 @@
     },
     "about": {
       "title": "À propos",
-      "heading": "À Propos",
       "desc": "Cette version est actuellement maintenue par lulzsun! Merci pour le soutien continu ! 😍🤟",
       "pages": "Pages RePlays",
       "pages.project": "Page du Projet :",

@@ -396,7 +396,12 @@ namespace RePlays.Classes.Utils {
                             return Respond(context, RenderSettingsTab(page));
                         }
 
-                        routes.MapGet("settings/{page}", context => RenderSettingsPage(context, context.GetRouteValue("page") as string));
+                        routes.MapGet("settings/{page}", context => {
+                            // the upload tab shows one destination at a time, picked through this route
+                            var destination = context.Request.Query["destination"].ToString();
+                            if (UploadModal.destinations.Contains(destination)) RazorTemplates.SettingsPages.UploadPage.destination = destination;
+                            return RenderSettingsPage(context, context.GetRouteValue("page") as string);
+                        });
 
                         // Video quality presets set several fields at once
                         routes.MapPut("settings/capture/preset", async context => {

@@ -58,12 +58,9 @@
       "advanced.displayCapture": "Usa la Cattura dello Schermo come Backup"
     },
     "editor": {
-      "clips": "Clip"
     },
     "detection": {
       "title": "Rilevamento",
-      "heading": "Rilevamento Giochi",
-      "desc": "Aggiungi file .exe a queste liste per gestire cosa viene e non viene registrato.",
       "whitelist": "Giochi Registrati Personalizzati",
       "whitelist.hint": "Indica quali giochi desideri provare a registrare. In alcuni casi, questo risolverà problemi di registrazione.",
       "blacklist": "Non Registrare Mai Questi Giochi",
@@ -72,7 +69,6 @@
     },
     "keybinds": {
       "title": "Scorciatoie",
-      "heading": "Scorciatoie",
       "enable": "Abilita"
     },
     "upload": {
@@ -111,8 +107,6 @@
     },
     "help": {
       "title": "Aiuto",
-      "heading": "Aiuto",
-      "desc": "Riscontrando un problema con l'app RePlays?",
       "issue": "Invia un Problema",
       "issue.hint": "Segnala un bug su Github.",
       "issue.open": "Github",
@@ -125,7 +119,6 @@
     },
     "about": {
       "title": "Info",
-      "heading": "Info",
       "desc": "Questa versione è attualmente mantenuta da lulzsun! Grazie per il continuo supporto! 😍🤟",
       "pages": "Pagine RePlays",
       "pages.project": "Pagina del Progetto:",

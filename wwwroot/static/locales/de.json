@@ -58,12 +58,9 @@
       "advanced.displayCapture": "Bildschirm-Aufnahme als Backup verwenden"
     },
     "editor": {
-      "clips": "Clips"
     },
     "detection": {
       "title": "Erkennung",
-      "heading": "Spiel-Erkennung",
-      "desc": "Fügen Sie .exe-Dateien diesen Listen hinzu, um festzulegen, was aufgezeichnet wird und was nicht.",
       "whitelist": "Benutzerdefinierte aufgezeichnete Spiele",
       "whitelist.hint": "Geben Sie an, welche Spiele Sie aufzeichnen möchten. In einigen Fällen löst dies Aufnahme-Probleme.",
       "blacklist": "Diese Spiele nie aufnehmen",
@@ -72,7 +69,6 @@
     },
     "keybinds": {
       "title": "Tastenkombinationen",
-      "heading": "Tastenkombinationen",
       "enable": "Aktivieren"
     },
     "upload": {
@@ -111,8 +107,6 @@
     },
     "help": {
       "title": "Hilfe",
-      "heading": "Hilfe",
-      "desc": "Haben Sie ein Problem mit der RePlays-App?",
       "issue": "Problem melden",
       "issue.hint": "Melden Sie einen Fehler auf Github.",
       "issue.open": "Github",
@@ -125,7 +119,6 @@
     },
     "about": {
       "title": "Über",
-      "heading": "Über",
       "desc": "Diese Version wird derzeit von lulzsun gepflegt! Vielen Dank für die fortgesetzte Unterstützung! 😍🤟",
       "pages": "RePlays Seiten",
       "pages.project": "Projektseite:",

@@ -89,7 +89,9 @@
 	</details>
 </div>
 @if(hint != null) {
-	<label class="px-1 pb-1 -mt-4" style="z-index: -1;">
+	@* block: inside a container that is not a flex column the label would be inline, which drops
+	   its margin and indents only the first line of a hint *@
+	<label class="block px-1 pb-1 -mt-4" style="z-index: -1;">
 		@* pre-line: some hints are short lists, one entry to a line *@
 		<span class="label-text text-xs whitespace-pre-line" hx-t="@hint" hx-ext="i18n" />
 	</label>

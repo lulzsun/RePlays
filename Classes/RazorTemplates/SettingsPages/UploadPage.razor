@@ -2,9 +2,26 @@
 @using RePlays.Services;
 @using RePlays.Classes.RazorTemplates.Components;
 
+@code {
+	/// <summary>
+	/// The destination whose settings are showing. It is kept here rather than in the page, so
+	/// that it stays open when a change re-renders this tab.
+	/// </summary>
+	public static string destination = UploadModal.destinations[0];
+}
+
 @{
 	var settings = SettingsService.Settings.uploadSettings;
 	var custom = settings.customUploaderSettings;
+	var labels = new Dictionary<string, string> {
+		{ "RePlays", "settings.upload.replays" },
+		{ "Streamable", "settings.upload.streamable" },
+		{ "LocalFolder", "settings.upload.localFolder" },
+		{ "Custom", "settings.upload.custom" },
+	};
+
+	RenderFragment Site(string url) =>
+		@<a class="link label-text text-xs px-1 pt-1 self-start focusable" href="@url" target="_blank" rel="noopener">@url</a>;
 
 	// A password is only ever written: the stored one is encrypted and never sent back, so the
 	// field starts empty and its placeholder says whether there is one.
@@ -55,44 +72,50 @@
 <div class="flex flex-col h-full">
 	<Toggle name="uploadSettings[openAfterUpload]" label="settings.upload.openAfterUpload" value="@settings.openAfterUpload" />
 
-	@* RePlays *@
-	<h2 class="label-text font-bold pt-4 pb-1">
-		<a class="link focusable" href="https://replays.app" target="_blank" rel="noopener" hx-t="settings.upload.replays" hx-ext="i18n" />
-	</h2>
-	@Field("uploadSettings[rePlaysSettings][email]", "settings.upload.email", settings.rePlaysSettings.email, "email")
-	@Field("uploadSettings[rePlaysSettings][password]", "settings.upload.password", settings.rePlaysSettings.password, "password")
-
-	@* Streamable *@
-	<h2 class="label-text font-bold pt-4 pb-1">
-		<a class="link focusable" href="https://streamable.com" target="_blank" rel="noopener" hx-t="settings.upload.streamable" hx-ext="i18n" />
-	</h2>
-	@Field("uploadSettings[streamableSettings][email]", "settings.upload.email", settings.streamableSettings.email, "email")
-	@Field("uploadSettings[streamableSettings][password]", "settings.upload.password", settings.streamableSettings.password, "password")
-
-	@* Local Folder *@
-	<h2 class="label-text font-bold pt-4 pb-1" hx-t="settings.upload.localFolder" hx-ext="i18n" />
-	<div class="flex items-center gap-3 px-1 py-1">
-		<span class="label-text flex-1 truncate bg-base-200 rounded px-2 py-1" title="@settings.localFolderSettings.dir">@settings.localFolderSettings.dir</span>
-		<button class="btn btn-xs shrink-0 focusable" hx-post="/settings/folder?type=localFolderDir" hx-swap="none"
-				hx-t="settings.storage.browse" hx-ext="i18n" />
-		<button class="btn btn-xs btn-ghost shrink-0 focusable" hx-post="/show/localFolderDir" hx-swap="none"
-				hx-t="settings.storage.open" hx-ext="i18n" />
+	@* one destination at a time: the server answers a tab with this page showing it *@
+	<div role="tablist" class="tabs tabs-bordered mt-2 mb-2">
+		@foreach (var tab in UploadModal.destinations) {
+			<button id="@($"sett-upload-tab-{tab}")" role="tab" class="tab focusable @(tab == destination ? "tab-active" : "")"
+					hx-get="@($"/settings/upload?destination={tab}")" hx-swap="none"
+					hx-t="@labels[tab]" hx-ext="i18n" />
+		}
 	</div>
 
-	@* Custom *@
-	<h2 class="label-text font-bold pt-4 pb-1" hx-t="settings.upload.custom" hx-ext="i18n" />
-	@Field("uploadSettings[customUploaderSettings][url]", "settings.upload.custom.url", custom.url, "url")
-	<Dropdown name="uploadSettings[customUploaderSettings][method]" label="settings.upload.custom.method" value="@custom.method" text="@custom.method"
-			  items="@(new[] { "POST", "PUT", "PATCH" }.Select(m => DropdownItem.Literal(m, m)).ToList())" />
-	@Pairs("headers", "settings.upload.custom.headers", "settings.upload.custom.headers.add", custom.headers)
-	@Pairs("urlparams", "settings.upload.custom.urlparams", "settings.upload.custom.urlparams.add", custom.urlparams)
-	<Dropdown name="uploadSettings[customUploaderSettings][responseType]" label="settings.upload.custom.responseType" value="@custom.responseType" text="@custom.responseType"
-			  items="@(new[] { "JSON", "TEXT" }.Select(r => DropdownItem.Literal(r, r)).ToList())" />
-	@Field("uploadSettings[customUploaderSettings][responsePath]", "settings.upload.custom.responsePath", custom.responsePath)
-	<label class="px-1 pb-1 -mt-2">
-		<span class="label-text text-xs" hx-t="settings.upload.custom.responsePath.hint" hx-ext="i18n" />
-		<a class="link label-text text-xs focusable" href="https://jsonpath.com" target="_blank" rel="noopener">JSONPath</a>
-	</label>
+	@switch (destination) {
+		case "RePlays":
+			@Field("uploadSettings[rePlaysSettings][email]", "settings.upload.email", settings.rePlaysSettings.email, "email")
+			@Field("uploadSettings[rePlaysSettings][password]", "settings.upload.password", settings.rePlaysSettings.password, "password")
+			@Site("https://replays.app")
+			break;
+		case "Streamable":
+			@Field("uploadSettings[streamableSettings][email]", "settings.upload.email", settings.streamableSettings.email, "email")
+			@Field("uploadSettings[streamableSettings][password]", "settings.upload.password", settings.streamableSettings.password, "password")
+			@Site("https://streamable.com")
+			break;
+		case "LocalFolder":
+			<div class="flex items-center gap-3 px-1 py-1">
+				<span class="label-text flex-1 truncate bg-base-200 rounded px-2 py-1" title="@settings.localFolderSettings.dir">@settings.localFolderSettings.dir</span>
+				<button class="btn btn-xs shrink-0 focusable" hx-post="/settings/folder?type=localFolderDir" hx-swap="none"
+						hx-t="settings.storage.browse" hx-ext="i18n" />
+				<button class="btn btn-xs btn-ghost shrink-0 focusable" hx-post="/show/localFolderDir" hx-swap="none"
+						hx-t="settings.storage.open" hx-ext="i18n" />
+			</div>
+			break;
+		case "Custom":
+			@Field("uploadSettings[customUploaderSettings][url]", "settings.upload.custom.url", custom.url, "url")
+			<Dropdown name="uploadSettings[customUploaderSettings][method]" label="settings.upload.custom.method" value="@custom.method" text="@custom.method"
+					  items="@(new[] { "POST", "PUT", "PATCH" }.Select(m => DropdownItem.Literal(m, m)).ToList())" />
+			@Pairs("headers", "settings.upload.custom.headers", "settings.upload.custom.headers.add", custom.headers)
+			@Pairs("urlparams", "settings.upload.custom.urlparams", "settings.upload.custom.urlparams.add", custom.urlparams)
+			<Dropdown name="uploadSettings[customUploaderSettings][responseType]" label="settings.upload.custom.responseType" value="@custom.responseType" text="@custom.responseType"
+					  items="@(new[] { "JSON", "TEXT" }.Select(r => DropdownItem.Literal(r, r)).ToList())" />
+			@Field("uploadSettings[customUploaderSettings][responsePath]", "settings.upload.custom.responsePath", custom.responsePath)
+			<label class="px-1 pb-1 -mt-2">
+				<span class="label-text text-xs" hx-t="settings.upload.custom.responsePath.hint" hx-ext="i18n" />
+				<a class="link label-text text-xs focusable" href="https://jsonpath.com" target="_blank" rel="noopener">JSONPath</a>
+			</label>
+			break;
+	}
 
 	@* Recent Links *@
 	@if (settings.recentLinks.Count > 0) {

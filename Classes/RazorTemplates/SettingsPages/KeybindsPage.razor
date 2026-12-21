@@ -11,8 +11,7 @@
 </script>
 
 <div class="flex flex-col h-full">
-	<h1 class="label-text font-bold text-lg pt-1" hx-t="settings.keybinds.heading" hx-ext="i18n" />
-	<span class="label-text text-xs pb-2" hx-t="settings.keybinds.desc" hx-ext="i18n" />
+	<span class="label-text text-xs pt-1 pb-2" hx-t="settings.keybinds.desc" hx-ext="i18n" />
 
 	@foreach (var keybind in settings) {
 		var route = $"/settings/keybinds?id={Uri.EscapeDataString(keybind.Key)}";
@@ -38,7 +37,9 @@
 					<span class="hidden group-focus:inline" hx-t="settings.keybinds.listening" hx-ext="i18n" />
 				}
 			</button>
-			<Toggle name="enabled" hx_put="@route" label="settings.keybinds.enable" value="@(!keybind.Value.disabled)" />
+			<div class="w-32 shrink-0">
+				<Toggle name="enabled" hx_put="@route" label="settings.keybinds.enable" value="@(!keybind.Value.disabled)" />
+			</div>
 		</div>
 	}
 </div>
