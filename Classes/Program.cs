@@ -121,6 +121,7 @@ namespace RePlays {
             StorageService.ManageStorage();
             KeybindService.Start();
             PurgeTempVideos();
+            System.Threading.Tasks.Task.Run(PurgeOrphanedThumbs);
             Updater.RemoveSquirrelLeftovers();
             Updater.CheckForUpdates();
 

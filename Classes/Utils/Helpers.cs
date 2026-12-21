@@ -274,41 +274,41 @@ namespace RePlays.Utils {
             return JsonSerializer.Serialize(webMessage);
         }
 
+        static readonly StringComparer pathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+        // videos that failed to probe or thumbnail are not retried until their file changes
+        static readonly Dictionary<string, (long length, DateTime lastWrite)> failedProbes = [];
+        static readonly Dictionary<string, (long length, DateTime lastWrite)> failedThumbnails = [];
+
+        static bool HasFailedBefore(Dictionary<string, (long length, DateTime lastWrite)> failures, FileInfo file) {
+            lock (failures)
+                return failures.TryGetValue(file.FullName, out var seen) && seen == (file.Length, file.LastWriteTimeUtc);
+        }
+
+        static void RememberFailure(Dictionary<string, (long length, DateTime lastWrite)> failures, FileInfo file) {
+            lock (failures) failures[file.FullName] = (file.Length, file.LastWriteTimeUtc);
+        }
+
         public static VideoList GetAllVideos(string game, string sortBy, bool isVideoList, bool isRePlaysWebView = false) {
+            if (sortBy is not ("Latest" or "Oldest" or "Smallest" or "Largest")) return null;
+
             var videoExtensions = new[] { ".mp4", ".mkv", ".mov", ".flv" };
+            string[] thumbnailExtensions = [".jpg", ".webp", ".png"];
+            string playsFolder = GetPlaysFolder();
+
+            // thumbnails are looked up in this one listing, a File.Exists per video is slow on hard drives
             List<FileInfo> allfiles = [];
-            switch (sortBy) {
-                case "Latest":
-                    allfiles = new DirectoryInfo(GetPlaysFolder())
-                        .EnumerateFiles("*.*", SearchOption.AllDirectories)
-                        .Where(file => videoExtensions.Any(file.Extension.Equals))
-                        .OrderByDescending(file => file.CreationTime)
-                        .ToList();
-                    break;
-                case "Oldest":
-                    allfiles = new DirectoryInfo(GetPlaysFolder())
-                        .EnumerateFiles("*.*", SearchOption.AllDirectories)
-                        .Where(file => videoExtensions.Any(file.Extension.Equals))
-                        .OrderBy(file => file.CreationTime)
-                        .ToList();
-                    break;
-                case "Smallest":
-                    allfiles = new DirectoryInfo(GetPlaysFolder())
-                        .EnumerateFiles("*.*", SearchOption.AllDirectories)
-                        .Where(file => videoExtensions.Any(file.Extension.Equals))
-                        .OrderBy(file => file.Length)
-                        .ToList();
-                    break;
-                case "Largest":
-                    allfiles = new DirectoryInfo(GetPlaysFolder())
-                        .EnumerateFiles("*.*", SearchOption.AllDirectories)
-                        .Where(file => videoExtensions.Any(file.Extension.Equals))
-                        .OrderByDescending(file => file.Length)
-                        .ToList();
-                    break;
-                default:
-                    return null;
+            HashSet<string> thumbnails = new(pathComparer);
+            foreach (FileInfo file in new DirectoryInfo(playsFolder).EnumerateFiles("*.*", SearchOption.AllDirectories)) {
+                if (videoExtensions.Any(file.Extension.Equals)) allfiles.Add(file);
+                else if (thumbnailExtensions.Any(file.Extension.Equals)) thumbnails.Add(file.FullName);
             }
+            allfiles = (sortBy switch {
+                "Latest" => allfiles.OrderByDescending(file => file.CreationTime),
+                "Oldest" => allfiles.OrderBy(file => file.CreationTime),
+                "Smallest" => allfiles.OrderBy(file => file.Length),
+                _ => allfiles.OrderByDescending(file => file.Length),
+            }).ToList();
 
             VideoList videoList = new() {
                 game = game,
@@ -319,20 +319,24 @@ namespace RePlays.Utils {
                 corrupted = []
             };
 
-            Logger.WriteLine($"Found '{allfiles.Count}' video files in {GetPlaysFolder()}");
+            Logger.WriteLine($"Found '{allfiles.Count}' video files in {playsFolder}");
 
             foreach (FileInfo file in allfiles) {
                 var fileWithoutExt = Path.GetFileNameWithoutExtension(file.FullName);
                 if (!(fileWithoutExt.EndsWith("-ses") || fileWithoutExt.EndsWith("-man") || fileWithoutExt.EndsWith("-clp")) || !file.Exists) continue;
                 if (RecordingService.IsRecording && RecordingService.GetCurrentSession().VideoSavePath.Equals(file.FullName)) continue;
 
+                bool probeFailed = HasFailedBefore(failedProbes, file);
+
                 Video video = new() {
                     size = file.Length,
-                    metadata = GetOrCreateMetadata(file.FullName),
+                    metadata = GetOrCreateMetadata(file.FullName, !probeFailed),
                     date = file.CreationTime,
                     fileName = Path.GetFileName(file.FullName),
                     game = Path.GetFileName(Path.GetDirectoryName(file.FullName)),
                 };
+
+                if (!probeFailed && (video.metadata.duration == 0 || video.metadata.fps == 0)) RememberFailure(failedProbes, file);
 
 #if DEBUG && WINDOWS
                 video.folder = "http://localhost:3001/"; // if not using web server: https://videos.replays.app/
@@ -347,8 +351,16 @@ namespace RePlays.Utils {
 
                 if (!game.Equals(Path.GetFileName(Path.GetDirectoryName(file.FullName))) && !game.Equals("All Games")) continue;
 
-                var thumb = GetOrCreateThumbnail(file.FullName, video.metadata.duration);
-                if (!File.Exists(thumb)) continue;
+                string thumbsDir = Path.Combine(file.DirectoryName, ".thumbs");
+                var thumb = thumbnailExtensions.Select(ext => Path.Combine(thumbsDir, fileWithoutExt + ext)).FirstOrDefault(thumbnails.Contains);
+                if (thumb == null) {
+                    if (HasFailedBefore(failedThumbnails, file)) continue;
+                    thumb = GetOrCreateThumbnail(file.FullName, video.metadata.duration);
+                    if (!File.Exists(thumb)) {
+                        RememberFailure(failedThumbnails, file);
+                        continue;
+                    }
+                }
                 video.thumbnail = Path.GetFileName(thumb);
 
                 if (fileWithoutExt.EndsWith("-ses") || fileWithoutExt.EndsWith("-man")) {
@@ -521,7 +533,7 @@ namespace RePlays.Utils {
                 string.Equals(RecordingService.GetCurrentSession()?.VideoSavePath, videoPath, StringComparison.OrdinalIgnoreCase);
         }
 
-        public static VideoMetadata GetOrCreateMetadata(string videoPath) {
+        public static VideoMetadata GetOrCreateMetadata(string videoPath, bool probe = true) {
             lock (_metafileLock) {
                 string thumbsDir = Path.Combine(Path.GetDirectoryName(videoPath), ".thumbs/");
                 string metadataPath = Path.Combine(thumbsDir, Path.GetFileNameWithoutExtension(videoPath) + ".metadata");
@@ -531,7 +543,7 @@ namespace RePlays.Utils {
                     // a metadata created while its video was still recording has no
                     // duration yet, and one created before fps was tracked has no fps -
                     // fill them in once the file is finished
-                    if ((metadata.duration == 0 || metadata.fps == 0) && !IsBeingRecorded(videoPath)) {
+                    if (probe && (metadata.duration == 0 || metadata.fps == 0) && !IsBeingRecorded(videoPath)) {
                         var probedDuration = metadata.duration > 0 ? metadata.duration : GetVideoDuration(videoPath);
                         var probedFps = probedDuration > 0 ? GetVideoFps(videoPath) : 0;
                         if (probedDuration != metadata.duration || probedFps != metadata.fps) {
@@ -547,7 +559,7 @@ namespace RePlays.Utils {
 
                 if (!Directory.Exists(thumbsDir)) Directory.CreateDirectory(thumbsDir);
 
-                metadata.duration = IsBeingRecorded(videoPath) ? 0 : GetVideoDuration(videoPath);
+                metadata.duration = !probe || IsBeingRecorded(videoPath) ? 0 : GetVideoDuration(videoPath);
                 metadata.fps = metadata.duration > 0 ? GetVideoFps(videoPath) : 0;
                 metadata.filePath = metadataPath;
 
@@ -728,6 +740,49 @@ namespace RePlays.Utils {
                     string tempPath = Path.Combine(destDirName, subdir.Name);
                     DirectoryCopy(subdir.FullName, tempPath, copySubDirs);
                 }
+            }
+        }
+
+        // deletes thumbnails and metadata in .thumbs folders whose video no longer exists
+        public static void PurgeOrphanedThumbs() {
+            try {
+                string[] thumbsExtensions = [".jpg", ".webp", ".png", ".metadata"];
+                HashSet<string> videos = new(pathComparer);
+                List<FileInfo> thumbsFiles = [];
+                foreach (FileInfo file in new DirectoryInfo(GetPlaysFolder()).EnumerateFiles("*.*", SearchOption.AllDirectories)) {
+                    if (Path.GetFileName(file.DirectoryName) != ".thumbs") videos.Add(Path.Combine(file.DirectoryName, Path.GetFileNameWithoutExtension(file.Name)));
+                    else if (thumbsExtensions.Contains(file.Extension)) thumbsFiles.Add(file);
+                }
+
+                int purged = 0;
+                HashSet<string> purgedFolders = new(pathComparer);
+                foreach (FileInfo file in thumbsFiles) {
+                    string gameFolder = Path.GetDirectoryName(file.DirectoryName);
+                    if (videos.Contains(Path.Combine(gameFolder, Path.GetFileNameWithoutExtension(file.Name)))) continue;
+                    // a recent file may belong to a video that is still being written
+                    if (DateTime.UtcNow - file.LastWriteTimeUtc < TimeSpan.FromHours(1)) continue;
+                    try {
+                        file.Delete();
+                        purgedFolders.Add(file.DirectoryName);
+                        purged++;
+                    }
+                    catch (Exception e) {
+                        Logger.WriteLine($"Failed to delete {file.FullName} : {e.Message}");
+                    }
+                }
+
+                // Directory.Delete only removes a folder that is empty
+                foreach (string thumbsFolder in purgedFolders) {
+                    try {
+                        lock (_metafileLock) Directory.Delete(thumbsFolder);
+                    }
+                    catch (Exception) { }
+                }
+
+                if (purged > 0) Logger.WriteLine($"Purged {purged} thumbnail and metadata files without a video");
+            }
+            catch (Exception e) {
+                Logger.WriteLine($"Failed to purge thumbnails and metadata without a video: {e.Message}");
             }
         }
 
