@@ -45,6 +45,11 @@ namespace RePlays.Utils {
         public string filePath { get; set; }
         public double duration { get; set; }
         public double fps { get; set; }
+        // size and write time of the video when ffprobe or ffmpeg last failed on it
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public long? failedSize { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public DateTime? failedWrite { get; set; }
         public GameHistory gameHistory { get; set; }
         // bookmark times are in seconds from the start of the video
         public List<Bookmark> bookmarks { get; set; }

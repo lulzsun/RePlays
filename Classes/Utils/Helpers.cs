@@ -310,17 +310,18 @@ namespace RePlays.Utils {
 
         static readonly StringComparer pathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
-        // videos that failed to probe or thumbnail are not retried until their file changes
-        static readonly Dictionary<string, (long length, DateTime lastWrite)> failedProbes = [];
-        static readonly Dictionary<string, (long length, DateTime lastWrite)> failedThumbnails = [];
-
-        static bool HasFailedBefore(Dictionary<string, (long length, DateTime lastWrite)> failures, FileInfo file) {
-            lock (failures)
-                return failures.TryGetValue(file.FullName, out var seen) && seen == (file.Length, file.LastWriteTimeUtc);
+        // a video that failed to probe or thumbnail is not retried until its file changes
+        static bool FailedBefore(VideoMetadata metadata, FileInfo video) {
+            return video != null && metadata.failedSize == video.Length && metadata.failedWrite == video.LastWriteTimeUtc;
         }
 
-        static void RememberFailure(Dictionary<string, (long length, DateTime lastWrite)> failures, FileInfo file) {
-            lock (failures) failures[file.FullName] = (file.Length, file.LastWriteTimeUtc);
+        static void MarkFailed(VideoMetadata metadata, FileInfo video) {
+            lock (_metafileLock) {
+                var saved = GetMetadata(video.FullName) ?? metadata;
+                saved.failedSize = metadata.failedSize = video.Length;
+                saved.failedWrite = metadata.failedWrite = video.LastWriteTimeUtc;
+                File.WriteAllText(metadata.filePath, JsonSerializer.Serialize(saved));
+            }
         }
 
         public static VideoList GetAllVideos(string game, string sortBy, bool isVideoList, bool isRePlaysWebView = false) {
@@ -360,17 +361,16 @@ namespace RePlays.Utils {
                 if (!(fileWithoutExt.EndsWith("-ses") || fileWithoutExt.EndsWith("-man") || fileWithoutExt.EndsWith("-clp")) || !file.Exists) continue;
                 if (RecordingService.IsRecording && RecordingService.GetCurrentSession().VideoSavePath.Equals(file.FullName)) continue;
 
-                bool probeFailed = HasFailedBefore(failedProbes, file);
-
                 Video video = new() {
                     size = file.Length,
-                    metadata = GetOrCreateMetadata(file.FullName, !probeFailed),
+                    metadata = GetOrCreateMetadata(file.FullName, file),
                     date = file.CreationTime,
                     fileName = Path.GetFileName(file.FullName),
                     game = Path.GetFileName(Path.GetDirectoryName(file.FullName)),
                 };
 
-                if (!probeFailed && (video.metadata.duration == 0 || video.metadata.fps == 0)) RememberFailure(failedProbes, file);
+                bool failedBefore = FailedBefore(video.metadata, file);
+                if (!failedBefore && (video.metadata.duration == 0 || video.metadata.fps == 0)) MarkFailed(video.metadata, file);
 
                 // the interface is a page of the local web server, which cannot load file:// urls,
                 // so the videos are served to it by that same server
@@ -386,10 +386,11 @@ namespace RePlays.Utils {
                 string thumbsDir = Path.Combine(file.DirectoryName, ".thumbs");
                 var thumb = thumbnailExtensions.Select(ext => Path.Combine(thumbsDir, fileWithoutExt + ext)).FirstOrDefault(thumbnails.Contains);
                 if (thumb == null) {
-                    if (HasFailedBefore(failedThumbnails, file)) continue;
+                    // with a duration but no fps the marker may only stand for the fps probe
+                    if (failedBefore && !(video.metadata.duration > 0 && video.metadata.fps == 0)) continue;
                     thumb = GetOrCreateThumbnail(file.FullName, video.metadata.duration);
                     if (!File.Exists(thumb)) {
-                        RememberFailure(failedThumbnails, file);
+                        if (!FailedBefore(video.metadata, file)) MarkFailed(video.metadata, file);
                         continue;
                     }
                 }
@@ -565,7 +566,7 @@ namespace RePlays.Utils {
                 string.Equals(RecordingService.GetCurrentSession()?.VideoSavePath, videoPath, StringComparison.OrdinalIgnoreCase);
         }
 
-        public static VideoMetadata GetOrCreateMetadata(string videoPath, bool probe = true) {
+        public static VideoMetadata GetOrCreateMetadata(string videoPath, FileInfo video = null) {
             lock (_metafileLock) {
                 string thumbsDir = Path.Combine(Path.GetDirectoryName(videoPath), ".thumbs/");
                 string metadataPath = Path.Combine(thumbsDir, Path.GetFileNameWithoutExtension(videoPath) + ".metadata");
@@ -575,12 +576,13 @@ namespace RePlays.Utils {
                     // a metadata created while its video was still recording has no
                     // duration yet, and one created before fps was tracked has no fps -
                     // fill them in once the file is finished
-                    if (probe && (metadata.duration == 0 || metadata.fps == 0) && !IsBeingRecorded(videoPath)) {
+                    if ((metadata.duration == 0 || metadata.fps == 0) && !IsBeingRecorded(videoPath) && !FailedBefore(metadata, video)) {
                         var probedDuration = metadata.duration > 0 ? metadata.duration : GetVideoDuration(videoPath);
                         var probedFps = probedDuration > 0 ? GetVideoFps(videoPath) : 0;
                         if (probedDuration != metadata.duration || probedFps != metadata.fps) {
                             metadata.duration = probedDuration;
                             metadata.fps = probedFps;
+                            if (probedFps > 0) (metadata.failedSize, metadata.failedWrite) = (null, null);
                             File.WriteAllText(metadataPath, JsonSerializer.Serialize(metadata));
                         }
                     }
@@ -591,7 +593,7 @@ namespace RePlays.Utils {
 
                 if (!Directory.Exists(thumbsDir)) Directory.CreateDirectory(thumbsDir);
 
-                metadata.duration = !probe || IsBeingRecorded(videoPath) ? 0 : GetVideoDuration(videoPath);
+                metadata.duration = IsBeingRecorded(videoPath) ? 0 : GetVideoDuration(videoPath);
                 metadata.fps = metadata.duration > 0 ? GetVideoFps(videoPath) : 0;
                 metadata.filePath = metadataPath;
 
