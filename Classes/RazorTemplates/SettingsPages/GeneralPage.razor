@@ -12,12 +12,12 @@
 	// interface half translated
 	var languageNames = new Dictionary<string, string>() {
 		{"en", "English"},
-		{"de", "German"},
-		{"es", "Spanish"},
-		{"fr", "French"},
-		{"it", "Italian"},
-		{"pt", "Portuguese"},
-		{"ru", "Russian"},
+		{"de", "Deutsch"},
+		{"es", "Español"},
+		{"fr", "Français"},
+		{"it", "Italiano"},
+		{"pt", "Português"},
+		{"ru", "Русский"},
 	};
 	var languages = WebServer.GetAvailableLocales()
 		.Where(languageNames.ContainsKey)

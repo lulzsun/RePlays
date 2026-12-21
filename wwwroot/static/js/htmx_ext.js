@@ -5,11 +5,21 @@
 // values that a translation interpolates, as json
 // Example: <input hx-ext="i18n" hx-t-placeholder="settings.storage.noLimit"/>
 // Example: <div hx-ext="i18n" hx-t="videos.corrupted" hx-t-vals='{"n": 2}'/>
+//
+// A <time> is written out as its 'datetime', the way the language writes dates
+// Example: <time hx-ext="i18n" datetime="2024-01-01T12:00:00"/>
 
 htmx.defineExtension('i18n', {
   onEvent: function (name, evt) {
     const element = evt.target;
     if (!(element instanceof Element) || window.$t === undefined) return;
+
+    if (element instanceof HTMLTimeElement) {
+      const date = new Date(element.dateTime);
+      element.textContent = date.toLocaleDateString(i18next.language) + ' | ' +
+        date.toLocaleTimeString(i18next.language, { hour: '2-digit', minute: '2-digit' });
+      return;
+    }
 
     const options = JSON.parse(element.getAttribute('hx-t-vals') || '{}');
     for (const attribute of [...element.attributes]) {
