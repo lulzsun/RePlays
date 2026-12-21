@@ -33,7 +33,7 @@
 <div hx-swap-oob="beforeend:#@(isRecording ? "toast-container" : "toast-list")">
     <div id="toast-id-@id" class="flex min-w-0 overflow-hidden bg-base-100 rounded-lg shadow-md my-1.5 @(isRecording ? "col-start-2 order-first max-w-full" : "min-w-28 max-w-56")">
         @if (progressMax != 0) {
-        <div class="p-1.5 flex items-center justify-center bg-blue-500">
+        <div class="p-1.5 flex items-center justify-center bg-[oklch(var(--p))]">
             <svg class="progress-ring" width="30" height="30">
                 <circle class="progress-ring__circle"
                         stroke="white"
@@ -49,7 +49,7 @@
         </div>}
         <div class="p-1.5 grow min-w-0">
             <div class="flex items-center">
-                <span class="flex min-w-0 text-sm font-semibold text-blue-500 grow">
+                <span class="flex min-w-0 text-sm font-semibold text-[oklch(var(--p))] grow">
                     @if (isRecording) {
                     <svg xmlns="http://www.w3.org/2000/svg"
                          width="16"

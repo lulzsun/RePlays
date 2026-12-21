@@ -168,7 +168,7 @@
 
         @* a clip on the timeline: dragged by its body, resized by its edges *@
         <template id="clipTemplate">
-            <div style="z-index: 1;" class="clip grid grid-flow-col absolute bg-blue-400/70 border border-blue-500 rounded-lg h-full cursor-grab active:cursor-grabbing">
+            <div style="z-index: 1;" class="clip grid grid-flow-col absolute bg-[oklch(var(--p)/0.7)] border border-[oklch(var(--p))] rounded-lg h-full cursor-grab active:cursor-grabbing">
                 <div data-side="left" class="h-full w-full">
                     <div class="h-full w-2 -ml-0.5 cursor-col-resize"></div>
                 </div>
@@ -249,7 +249,7 @@ else {
 
     <span id="videoActionsElement" hx-swap-oob="innerHTML">
         @if (isClip) {
-            <button class="btn btn-sm btn-info join-item rounded-none focusable" hx-get="/videos/upload" hx-swap="none"
+            <button class="btn btn-sm btn-primary join-item rounded-none focusable" hx-get="/videos/upload" hx-swap="none"
                     hx-vals="@JsonSerializer.Serialize(new { video })"
                     hx-t-title="player.upload" hx-ext="i18n">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
