@@ -24,8 +24,15 @@ document.addEventListener('pointermove', function (e) {
 
 document.addEventListener('keydown', function (e) {
   const navigating = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'Enter', 'Escape'].includes(e.key);
+  // In the player the arrows seek and set the volume (see playerControl in video_editor.js) and
+  // Escape closes it: shortcuts like its other keys, which someone with a mouse in hand uses as
+  // well. Enter is not one, as it opens the options, which are then gone through by the arrows.
+  const focused = document.activeElement;
+  const shortcut = (e.key.startsWith('Arrow') || e.key === 'Escape') && document.getElementById('player-nav')?.checked
+    && (focused === null || focused === document.body || focused.closest('#playerElement') !== null)
+    && document.querySelector('dialog[open], #settings-nav:checked, #playerElement details[open]') === null;
   // typing is done on the keyboard whatever the user gets around with
-  if (navigating && e.isTrusted) setInputMode('keys');
+  if (navigating && !shortcut && e.isTrusted) setInputMode('keys');
 
   if (e.key === 'Escape') {
     if (goBack()) e.preventDefault();
