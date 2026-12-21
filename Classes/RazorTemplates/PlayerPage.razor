@@ -58,6 +58,44 @@
                    ontimeupdate="handleVideoPlaying()" onloadedmetadata="handleVideoPlaying()"
                    onplay="playerElement.dataset.playing = '';"
                    onpause="delete playerElement.dataset.playing; stopClips();"></video>
+            @* What a phone held on its side gets in place of everything else on the page (see
+               extras.css), for watching only: a tap on the left or the right skips 5 seconds, one in
+               the middle plays or pauses, and each shows these for a moment (showOverlay). *@
+            <div id="overlayElement" class="hidden absolute inset-0 z-40 grid-cols-3 grid-rows-[auto_1fr_auto] text-white bg-black/40 cursor-default opacity-0 transition-opacity group-data-[overlay]:opacity-100 [&>div]:pointer-events-none group-data-[overlay]:[&>div]:pointer-events-auto"
+                 onclick="event.stopPropagation(); showOverlay();">
+                <div class="col-span-3 flex p-2">
+                    <button class="p-2" onclick="goBack();" hx-t-title="controls.back" hx-ext="i18n">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 16 16" width="24" height="24">
+                            <path fill-rule="evenodd" d="M15 8a.5.5 0 0 0-.5-.5H2.707l3.147-3.146a.5.5 0 1 0-.708-.708l-4 4a.5.5 0 0 0 0 .708l4 4a.5.5 0 0 0 .708-.708L2.707 8.5H14.5A.5.5 0 0 0 15 8z" />
+                        </svg>
+                    </button>
+                </div>
+                <button class="flex items-center justify-center" onclick="videoElement.currentTime -= 5;" hx-t-title="player.rewind" hx-ext="i18n">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 16 16" width="32" height="32">
+                        <path fill-rule="evenodd" d="M8 3a5 5 0 1 1-4.546 2.914.5.5 0 0 0-.908-.417A6 6 0 1 0 8 2v1z" />
+                        <path d="M8 4.466V.534a.25.25 0 0 0-.41-.192L5.23 2.308a.25.25 0 0 0 0 .384l2.36 1.966A.25.25 0 0 0 8 4.466z" />
+                    </svg>
+                </button>
+                <button class="flex items-center justify-center" onclick="videoElement.paused ? videoElement.play() : videoElement.pause()" hx-t-title="player.playPause" hx-ext="i18n">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 16 16" width="56" height="56" class="group-data-[playing]:hidden">
+                        <path d="m11.596 8.697-6.363 3.692c-.54.313-1.233-.066-1.233-.697V4.308c0-.63.692-1.01 1.233-.696l6.363 3.692a.802.802 0 0 1 0 1.393z" />
+                    </svg>
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 16 16" width="56" height="56" class="hidden group-data-[playing]:inline">
+                        <path d="M5.5 3.5A1.5 1.5 0 0 1 7 5v6a1.5 1.5 0 0 1-3 0V5a1.5 1.5 0 0 1 1.5-1.5zm5 0A1.5 1.5 0 0 1 12 5v6a1.5 1.5 0 0 1-3 0V5a1.5 1.5 0 0 1 1.5-1.5z" />
+                    </svg>
+                </button>
+                <button class="flex items-center justify-center" onclick="videoElement.currentTime += 5;" hx-t-title="player.forward" hx-ext="i18n">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 16 16" width="32" height="32">
+                        <path fill-rule="evenodd" d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2v1z" />
+                        <path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466z" />
+                    </svg>
+                </button>
+                <div class="col-span-3 flex items-center gap-3 px-4 pb-3 text-sm">
+                    <span id="overlayTimeElement" class="shrink-0 tabular-nums">00:00 / 00:00</span>
+                    <input id="overlaySeekElement" type="range" min="0" max="0" step="any" value="0" class="range range-xs range-primary"
+                           oninput="videoElement.currentTime = this.value; showOverlay();" />
+                </div>
+            </div>
         </div>
         <div class="flex flex-initial h-20 grid grid-flow-row">
             <div id="timelineElement"

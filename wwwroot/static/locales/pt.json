@@ -164,6 +164,7 @@
   "player": {
     "playPause": "Reproduzir / Pausar",
     "rewind": "Retroceder 5 Segundos",
+    "forward": "Avançar 5 Segundos",
     "speed": "Velocidade de Reprodução",
     "volume": "Volume",
     "clip": "Recorte",

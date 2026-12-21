@@ -220,6 +220,18 @@ body:has(#settings-nav:checked) #sidebar [data-page=settings] {
     box-shadow: var(--mark);
 }
 
+/* A phone held on its side shows a video and nothing else: the player's overlay stands in for the
+   strip, the notifications, the timeline and the control bar. */
+@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+    body:has(#player-nav:checked) :is(#sidebar, #toast-container, #controls, #playerElement > div ~ div) {
+        display: none;
+    }
+
+    #overlayElement {
+        display: grid;
+    }
+}
+
 @media not all and (min-width: 1024px) {
     #sidebar {
         --mark: inset 0 2px 0 oklch(var(--p));

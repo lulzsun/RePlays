@@ -163,6 +163,7 @@
   "player": {
     "playPause": "Wiedergabe / Pause",
     "rewind": "5 Sekunden zurückspulen",
+    "forward": "5 Sekunden vorspulen",
     "speed": "Wiedergabegeschwindigkeit",
     "volume": "Lautstärke",
     "clip": "Ausschnitt",

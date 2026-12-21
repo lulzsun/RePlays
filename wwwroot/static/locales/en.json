@@ -220,6 +220,7 @@
   "player": {
     "playPause": "Play / Pause",
     "rewind": "Rewind 5 Seconds",
+    "forward": "Forward 5 Seconds",
     "speed": "Playback Speed",
     "volume": "Volume",
     "clip": "Clip",

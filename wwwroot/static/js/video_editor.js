@@ -85,6 +85,7 @@ const cleanUp = function () {
   document.getElementById('videoActionsElement').replaceChildren();
   document.getElementById('videoOptionsElement').replaceChildren();
   delete playerElement.dataset.clips;
+  delete playerElement.dataset.overlay;
   contextMenuElement.classList.add('hidden');
 
   videoPath = '';
@@ -101,7 +102,10 @@ const secondsToHHMMSS = function (seconds) {
 const handleVideoPlaying = function () {
   const time = videoElement.currentTime, duration = videoElement.duration || 0;
   seekBarElement.style.left = `calc(${duration ? (time / duration) * 100 : 0}% - 3px)`;
-  document.getElementById('timeElement').textContent = `${secondsToHHMMSS(time)} / ${secondsToHHMMSS(duration)}`;
+  const text = `${secondsToHHMMSS(time)} / ${secondsToHHMMSS(duration)}`;
+  document.getElementById('timeElement').textContent = text;
+  document.getElementById('overlayTimeElement').textContent = text;
+  Object.assign(document.getElementById('overlaySeekElement'), { max: duration, value: time });
 
   // playing the clips is playing the video and skipping whatever lies between them
   if ('playingClips' in playerElement.dataset) {
@@ -112,6 +116,15 @@ const handleVideoPlaying = function () {
       else videoElement.pause();
     }
   }
+}
+
+// The overlay of a phone held on its side (see PlayerPage) shows for a moment after each tap, and
+// for as long as the video is paused.
+let overlayTimer = null;
+const showOverlay = function () {
+  clearTimeout(overlayTimer);
+  playerElement.dataset.overlay = '';
+  overlayTimer = setTimeout(() => { if (!videoElement.paused) delete playerElement.dataset.overlay; }, 2500);
 }
 
 // Where the mouse is along the timeline, in pixels from its start and kept inside of it.
