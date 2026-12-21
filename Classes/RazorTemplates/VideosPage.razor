@@ -1,5 +1,6 @@
 @using RePlays.Utils
 @using RePlays.Classes.RazorTemplates.Components
+@using System.Text.Json
 @using static RePlays.Utils.Functions;
 
 @code {
@@ -13,68 +14,56 @@
 
 @{
 	VideoList videoList = GetAllVideos(game, sortBy, true, isRePlaysWebView);
+
+	// Sessions and clips are the same page twice over, each with its own list of videos
+	RenderFragment Page(string type, List<Video> videos, long size) =>
+		@<div hx-swap-oob="@($"innerHTML:#{type}-page")">
+			<script>
+				// this page is rendered again whenever the videos change, and a section can only be added once
+				$sn.remove('@(type)SortControls');
+				$sn.remove('@(type)List');
+				$sn.add('@(type)SortControls', {
+					id: '@(type)SortControls',
+					selector: '#@(type)SortControls .focusable',
+					enterTo: 'last-focused'
+				});
+
+				$sn.add('@(type)List', {
+					id: '@(type)List',
+					selector: '#@(type)List .focusable',
+					enterTo: 'last-focused',
+					leaveFor: {
+						left: '@@@(type)SortControls',
+						right: '@@@(type)SortControls'
+					}
+				});
+				$sn.makeFocusable();
+			</script>
+			<div class="flex flex-col h-full">
+				<header class="py-5 bg-base-300">
+					<VideoSortControls type="@type" games="@videoList.games" size="@size" game="@game" sortBy="@sortBy" />
+				</header>
+				<main class="flex-1 overflow-y-auto p-5 scroll-smooth">
+					@{ var corrupted = videos.Where(videoList.corrupted.Contains).ToList(); }
+					@if (corrupted.Count > 0) {
+						<div role="alert" class="alert alert-warning mb-5">
+							<div>
+								<div class="font-bold" hx-t="videos.corrupted" hx-t-vals="@JsonSerializer.Serialize(new { n = corrupted.Count })" hx-ext="i18n" />
+								<div class="text-xs" hx-t="videos.corrupted.hint" hx-ext="i18n" />
+								<div class="text-xs pt-1">@string.Join(", ", corrupted.Select(v => $"{v.game}/{v.fileName}"))</div>
+							</div>
+						</div>
+					}
+					@* a tick changes how many are selected, which the count in the header shows *@
+					<div id="@(type)List" onchange="selectVideos('@type');" class="gap-x-8 gap-y-8 grid grid-flow-row sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+						@foreach (var video in videos) {
+							<VideoCard video="@video" isClip="@(type == "clips")" />
+						}
+					</div>
+				</main>
+			</div>
+		</div>;
 }
 
-<div hx-swap-oob="innerHTML:#sessions-page">
-    <script>
-        $sn.add('sessionsSortControls', {
-            id: 'sessionsSortControls',
-            selector: '#sessionsSortControls .focusable',
-            enterTo: 'last-focused'
-        });
-
-        $sn.add('sessionsList', {
-            id: 'sessionsList',
-            selector: '#sessionsList .focusable',
-            enterTo: 'last-focused',
-            leaveFor: {
-                left: '@@sessionsSortControls',
-                right: '@@sessionsSortControls'
-            }
-        });
-    </script>
-    <div class="flex flex-col h-full">
-        <header class="py-5 bg-gray-700">
-            <VideoSortControls type="sessions" games="@videoList.games" size="@videoList.sessionsSize" game="@game" sortBy="@sortBy" />
-        </header>
-        <main class="flex-1 overflow-y-auto p-5 scroll-smooth">
-            <div id="sessionsList" class="gap-x-8 gap-y-8 grid grid-flow-row sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
-                @foreach (var video in videoList.sessions) {
-                    <VideoCard video="@video" />
-                }
-            </div>
-        </main>
-    </div>
-</div>
-
-<div hx-swap-oob="innerHTML:#clips-page">
-    <script>
-        $sn.add('clipsSortControls', {
-            id: 'clipsSortControls',
-            selector: '#clipsSortControls .focusable',
-            enterTo: 'last-focused'
-        });
-
-        $sn.add('clipsList', {
-            id: 'clipsList',
-            selector: '#clipsList .focusable',
-            enterTo: 'last-focused',
-            leaveFor: {
-                left: '@@clipsSortControls',
-                right: '@@clipsSortControls'
-            }
-        });
-    </script>
-    <div class="flex flex-col h-full">
-        <header class="py-5 bg-gray-700">
-            <VideoSortControls type="clips" games="@videoList.games" size="@videoList.clipsSize" game="@game" sortBy="@sortBy" />
-        </header>
-        <main class="flex-1 overflow-y-auto p-5 scroll-smooth">
-            <div id="clipsList" class="gap-x-8 gap-y-8 grid grid-flow-row sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
-                @foreach (var video in videoList.clips) {
-                    <VideoCard video="@video" />
-                }
-            </div>
-        </main>
-    </div>
-</div>
+@Page("sessions", videoList.sessions, videoList.sessionsSize)
+@Page("clips", videoList.clips, videoList.clipsSize)

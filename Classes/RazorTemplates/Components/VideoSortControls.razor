@@ -15,31 +15,29 @@
 
 @{
 	string hx_vals = "js:{game: (() => document.getElementById('" + type + "-game').value)(), sortBy: (() => document.getElementById('" + type + "-sortBy').value)()}";
+	// the values are what the server filters by, so only what is shown gets translated
+	var sorts = new[] { "Latest", "Oldest", "Largest", "Smallest" };
 }
 
 <div id="@(type + "SortControls")" class="flex justify-between px-4">
 	<div class="flex gap-4">
 		@* these sit against the left edge of the page, so an end-aligned menu would open under the sidebar *@
-		<Dropdown id="@(type + "-game")" align="start" hx_get="/videos" hx_vals="@hx_vals" value="@game" text="@game"
-				  items="@(new[] { "All Games" }.Concat(games).Select(g => DropdownItem.Literal(g, g)).ToList())" />
-		<Dropdown id="@(type + "-sortBy")" align="start" hx_get="/videos" hx_vals="@hx_vals" value="@sortBy" text="@sortBy"
-				  items="@(new List<DropdownItem> {
-					  DropdownItem.Literal("Latest", "Latest"),
-					  DropdownItem.Literal("Oldest", "Oldest"),
-					  DropdownItem.Literal("Largest", "Largest"),
-					  DropdownItem.Literal("Smallest", "Smallest")
-				  })" />
+		<Dropdown id="@(type + "-game")" align="start" hx_get="/videos" hx_vals="@hx_vals" value="@game" text="@(game == "All Games" ? "videos.allGames" : game)"
+				  items="@(new[] { DropdownItem.Translated("All Games", "videos.allGames") }.Concat(games.Select(g => DropdownItem.Literal(g, g))).ToList())" />
+		<Dropdown id="@(type + "-sortBy")" align="start" hx_get="/videos" hx_vals="@hx_vals" value="@sortBy" text="@($"videos.sort.{sortBy.ToLower()}")"
+				  items="@(sorts.Select(s => DropdownItem.Translated(s, $"videos.sort.{s.ToLower()}")).ToList())" />
 	</div>
-	<!-- 
-	<div class="flex gap-4">
-		<button class="focusable btn">
-			test
-		</button>
-		<button class="focusable btn">
-			test
-		</button>
+	@* Only there while a card of this page is ticked, which the stylesheet can tell by itself (see
+	   .video-selection in extras.css). The ticked checkboxes are what the delete sends. *@
+	<div class="video-selection gap-4 items-center">
+		<span class="label-text">
+			<span id="@(type + "-selected")">0</span> <span hx-t="videos.selected" hx-ext="i18n" />
+		</span>
+		<button class="focusable btn" onclick="selectVideos('@type', false);" hx-t="videos.selected.none" hx-ext="i18n" />
+		<button class="focusable btn" onclick="selectVideos('@type', true);" hx-t="videos.selected.all" hx-ext="i18n" />
+		<button class="focusable btn btn-error" hx-post="/videos/delete" hx-include="@($"#{type}List input[name=video]:checked")" hx-swap="none"
+				hx-t="videos.selected.delete" hx-ext="i18n" />
 	</div>
-	-->
 	<div class="flex gap-4 items-center">
 		<div class="badge badge-neutral badge-lg">
 			@((@size == 0) ? "0 Bytes" :
@@ -49,10 +47,11 @@
 				]
 			)
 		</div>
-		<button class="focusable btn" onclick="window.location.reload();">
+		@* asks for the list again, with the filter the server already has *@
+		<button class="focusable btn" hx-get="/videos" hx-swap="none">
 			<svg class="h-6 w-6" xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="currentColor" viewBox="0 0 16 16">
 				<path d="M11.534 7h3.932a.25.25 0 0 1 .192.41l-1.966 2.36a.25.25 0 0 1-.384 0l-1.966-2.36a.25.25 0 0 1 .192-.41zm-11 2h3.932a.25.25 0 0 0 .192-.41L2.692 6.23a.25.25 0 0 0-.384 0L.342 8.59A.25.25 0 0 0 .534 9z" />
-				<path fillRule="evenodd" d="M8 3c-1.552 0-2.94.707-3.857 1.818a.5.5 0 1 1-.771-.636A6.002 6.002 0 0 1 13.917 7H12.9A5.002 5.002 0 0 0 8 3zM3.1 9a5.002 5.002 0 0 0 8.757 2.182.5.5 0 1 1 .771.636A6.002 6.002 0 0 1 2.083 9H3.1z" />
+				<path fill-rule="evenodd" d="M8 3c-1.552 0-2.94.707-3.857 1.818a.5.5 0 1 1-.771-.636A6.002 6.002 0 0 1 13.917 7H12.9A5.002 5.002 0 0 0 8 3zM3.1 9a5.002 5.002 0 0 0 8.757 2.182.5.5 0 1 1 .771.636A6.002 6.002 0 0 1 2.083 9H3.1z" />
 			</svg>
 		</button>
 	</div>

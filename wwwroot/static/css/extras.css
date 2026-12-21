@@ -50,6 +50,18 @@ html.using-pointer .focus-ring:has(.focus-ring-source:focus)::before {
     content: none;
 }
 
+/*
+    What can be done with the ticked videos only takes up room while a video of that page is
+    ticked. The checkboxes are the selection, so there is nothing for script to keep in step.
+*/
+.video-selection {
+    display: none;
+}
+
+[role=tabpanel]:has(input[name=video]:checked) .video-selection {
+    display: flex;
+}
+
 /* a dropdown's <summary> is styled as a button, so it has no use for the disclosure triangle */
 summary {
     list-style: none;

@@ -1,0 +1,34 @@
+@using System.IO;
+
+@code {
+    /// <summary> Where a video can go. Each is the name of its uploader class, and what the route accepts. </summary>
+    public static readonly string[] destinations = ["RePlays", "Streamable", "LocalFolder", "Custom"];
+
+    /// <summary> The video's path inside the plays folder, e.g. "Game/2024_01_01_12_00_00-clp.mp4" </summary>
+    [Parameter]
+    public string video { get; set; }
+}
+
+<Modal title="videos.upload" icon="question" hx_post="/videos/upload">
+    <input type="hidden" name="video" value="@video" />
+    @* the group is what lets the Public row below follow the destination without any script *@
+    <div class="group flex flex-col pt-2">
+        <label class="label">
+            <span class="label-text font-semibold" hx-t="videos.upload.title" hx-ext="i18n" />
+            <input name="title" type="text" value="@Path.GetFileNameWithoutExtension(video)" class="input input-bordered input-sm w-64 focusable" />
+        </label>
+        <label class="label">
+            <span class="label-text font-semibold" hx-t="videos.upload.destination" hx-ext="i18n" />
+            <select name="destination" class="select select-bordered select-sm w-64 focusable">
+                @foreach (var destination in destinations) {
+                    <option value="@destination" hx-t="@($"videos.upload.destination.{destination}")" hx-ext="i18n" />
+                }
+            </select>
+        </label>
+        @* only RePlays has private uploads *@
+        <label class="label cursor-pointer hidden group-has-[option[value=RePlays]:checked]:flex">
+            <span class="label-text font-semibold" hx-t="videos.upload.public" hx-ext="i18n" />
+            <input name="makePublic" type="checkbox" class="checkbox focusable" checked />
+        </label>
+    </div>
+</Modal>

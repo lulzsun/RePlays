@@ -160,6 +160,18 @@ namespace RePlays.Classes.Utils {
                             await context.Response.WriteAsync($"{json}");
                         });
 
+                        // The interface names a video by its path inside the plays folder
+                        // ("Game/2024_01_01_12_00_00-ses.mp4"). Resolves that to the file, or to null
+                        // when it does not name an existing file in there.
+                        static string ResolveVideo(string video) {
+                            if (string.IsNullOrWhiteSpace(video)) return null;
+                            var playsFolder = Path.GetFullPath(Functions.GetPlaysFolder());
+                            var filePath = Path.GetFullPath(Path.Join(playsFolder, video));
+                            var relativePath = Path.GetRelativePath(playsFolder, filePath);
+                            if (relativePath.StartsWith("..") || Path.IsPathRooted(relativePath) || !File.Exists(filePath)) return null;
+                            return filePath;
+                        }
+
                         // Retrieve videos, filtered the way the interface last asked for them
                         async Task RenderVideos(HttpContext context) {
                             var parameters = new Dictionary<string, object?> {
@@ -176,6 +188,80 @@ namespace RePlays.Classes.Utils {
                             if (game != "") videoSortSettings.game = game;
                             if (sortBy is "Latest" or "Oldest" or "Smallest" or "Largest") videoSortSettings.sortBy = sortBy;
                             await RenderVideos(context);
+                        });
+
+                        routes.MapPost("videos/delete", async context => {
+                            foreach (var video in (await context.Request.ReadFormAsync())["video"]) {
+                                var filePath = ResolveVideo(video);
+                                if (filePath == null) continue;
+                                // a video that was playing a moment ago can still be held open
+                                for (var attempt = 0; ; attempt++) {
+                                    try {
+                                        Functions.DeleteVideo(filePath);
+                                        break;
+                                    }
+                                    catch (Exception e) {
+                                        if (attempt == 5) {
+                                            DisplayModal("Failed to delete video (in use by another process?) \n " + filePath, "Delete Failed", "warning");
+                                            Logger.WriteLine($"Failed to delete video: {e.Message}");
+                                            break;
+                                        }
+                                        await Task.Delay(2000);
+                                    }
+                                }
+                            }
+                            await RenderVideos(context);
+                        });
+
+                        routes.MapPost("videos/show", async context => {
+                            var filePath = ResolveVideo((await context.Request.ReadFormAsync())["video"]);
+                            if (filePath != null) Functions.ShowInFileManager(filePath, true);
+                            await Respond(context);
+                        });
+
+                        // Compressing and uploading ask a question first, so each has a GET that
+                        // answers with the modal asking it and a POST that the modal confirms with
+                        async Task RenderVideoModal<TModal>(HttpContext context) where TModal : IComponent {
+                            var video = context.Request.Query["video"].ToString().Replace('\\', '/').TrimStart('/');
+                            if (ResolveVideo(video) == null) {
+                                context.Response.StatusCode = StatusCodes.Status404NotFound;
+                                return;
+                            }
+                            var parameters = new Dictionary<string, object?> { [nameof(video)] = video };
+                            await Respond(context, HtmlRendererFactory.RenderHtmlAsync<TModal>(ParameterView.FromDictionary(parameters)).Result);
+                        }
+
+                        routes.MapGet("videos/compress", RenderVideoModal<CompressModal>);
+
+                        routes.MapPost("videos/compress", async context => {
+                            var form = await context.Request.ReadFormAsync();
+                            var filePath = ResolveVideo(form["video"]);
+                            var quality = form["quality"].ToString();
+                            // the preset ends up on ffmpeg's command line, so only known ones get there
+                            if (filePath != null && CompressModal.presets.Contains(quality)) {
+                                Compression.CompressFile(filePath, new CompressClip {
+                                    filePath = filePath,
+                                    game = Path.GetFileName(Path.GetDirectoryName(filePath)),
+                                    quality = quality
+                                });
+                            }
+                            await Respond(context);
+                        });
+
+                        routes.MapGet("videos/upload", RenderVideoModal<UploadModal>);
+
+                        routes.MapPost("videos/upload", async context => {
+                            var form = await context.Request.ReadFormAsync();
+                            var filePath = ResolveVideo(form["video"]);
+                            var destination = form["destination"].ToString();
+                            // the destination picks the uploader class by name, so only known ones get there
+                            if (filePath != null && UploadModal.destinations.Contains(destination)) {
+                                var title = form["title"].ToString();
+                                if (string.IsNullOrWhiteSpace(title)) title = Path.GetFileNameWithoutExtension(filePath);
+                                Logger.WriteLine($"Preparing to upload {filePath} to {destination}");
+                                UploadService.Upload(destination, title, filePath, Path.GetFileName(Path.GetDirectoryName(filePath)), form["makePublic"] == "on");
+                            }
+                            await Respond(context);
                         });
 
                         routes.MapPost("recording/stop", async context => {
