@@ -11,9 +11,22 @@ namespace RePlays.Services {
         private static readonly List<Keybind> keybinds = [];
         private static readonly HashSet<string> pressedKeys = [];
         private static readonly HashSet<string> cachePressedKeys = [];
+        // keys that were already down when editing began (i.e. the Enter that activated the
+        // button in the interface): they are not part of the keybind the user is about to press
+        private static readonly HashSet<string> heldBeforeEdit = [];
         static SimpleGlobalHook globalHook;
 
-        public static string EditId { get; internal set; }
+        private static string editId;
+        public static string EditId {
+            get { return editId; }
+            internal set {
+                lock (pressedKeys) {
+                    heldBeforeEdit.Clear();
+                    if (value != null) heldBeforeEdit.UnionWith(pressedKeys);
+                    editId = value;
+                }
+            }
+        }
 
         public static void Start() {
             Logger.WriteLine("Starting KeybindService...");
@@ -66,38 +79,42 @@ namespace RePlays.Services {
         }
 
         private static void OnInputPressed(string keyCode) {
-            pressedKeys.Add(keyCode);
-            if (EditId == null) {
-                foreach (Keybind h in keybinds) {
-                    if (pressedKeys.IsSupersetOf(h.Keys) &&
-                        !pressedKeys.SetEquals(cachePressedKeys) && !SettingsService.Settings.keybindSettings[h.Id].disabled) {
-                        h.Action();
-                        Logger.WriteLine($"Key: [{string.Join(",", h.Keys)}], Action: [{h.Id}]");
+            lock (pressedKeys) {
+                pressedKeys.Add(keyCode);
+                if (EditId == null) {
+                    foreach (Keybind h in keybinds) {
+                        if (pressedKeys.IsSupersetOf(h.Keys) &&
+                            !pressedKeys.SetEquals(cachePressedKeys) && !SettingsService.Settings.keybindSettings[h.Id].disabled) {
+                            h.Action();
+                            Logger.WriteLine($"Key: [{string.Join(",", h.Keys)}], Action: [{h.Id}]");
+                        }
                     }
                 }
-            }
-            else {
-                if (!pressedKeys.SetEquals(cachePressedKeys)) {
-                    Logger.WriteLine($"KeysDown: [{string.Join(",", pressedKeys)}]");
+                else {
+                    if (!pressedKeys.SetEquals(cachePressedKeys)) {
+                        Logger.WriteLine($"KeysDown: [{string.Join(",", pressedKeys)}]");
+                    }
                 }
+                cachePressedKeys.Add(keyCode);
             }
-            cachePressedKeys.Add(keyCode);
         }
 
         private static void OnInputReleased(string keyCode) {
-            if (EditId != null) {
-                int hkIndex = keybinds.FindIndex(h => h.Id == EditId);
-                if (hkIndex == -1) {
-                    Logger.WriteLine($"Error, could not find keybind action: {EditId}");
+            lock (pressedKeys) {
+                if (EditId != null && !heldBeforeEdit.Remove(keyCode) && pressedKeys.Contains(keyCode)) {
+                    int hkIndex = keybinds.FindIndex(h => h.Id == EditId);
+                    if (hkIndex == -1) {
+                        Logger.WriteLine($"Error, could not find keybind action: {EditId}");
+                    }
+                    else {
+                        keybinds[hkIndex].SetKeybind(pressedKeys.Except(heldBeforeEdit).ToArray());
+                    }
+                    Logger.WriteLine($"Exiting keybind edit mode.");
+                    EditId = null;
                 }
-                else {
-                    keybinds[hkIndex].SetKeybind(pressedKeys.Select(p => p.ToString()).ToArray());
-                }
-                Logger.WriteLine($"Exiting keybind edit mode.");
-                EditId = null;
+                pressedKeys.Remove(keyCode);
+                cachePressedKeys.Remove(keyCode);
             }
-            pressedKeys.Remove(keyCode);
-            cachePressedKeys.Remove(keyCode);
         }
 
         public static void Stop() {

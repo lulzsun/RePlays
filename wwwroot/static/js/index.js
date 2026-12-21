@@ -1,6 +1,3 @@
-var supportedLngs = ["en"];
-var resources = {};
-
 // Which device the user last acted with, so the focus ring can be shown only when it is doing
 // some work. Gamepad.js clears the flag too, since a pad reports through neither of these.
 document.addEventListener('pointerdown', function () {
@@ -12,18 +9,17 @@ document.addEventListener('keydown', function () {
 }, true);
 
 window.addEventListener('load', async function () {
-  for (var i = 0; i < supportedLngs.length; i++) {
-    const response = await fetch(`/static/locales/${supportedLngs[i]}.json`);
-    const data = await response.json();
-    resources[supportedLngs[i]] = { translation: data };
-  }
+  // English is what every other language falls back on, so it is always there; the language the
+  // user picked is fetched once the server says which it is (see applyPreferences)
+  const response = await fetch('/static/locales/en.json');
 
   i18next.init({
     lng: "en",
     fallbackLng: "en",
     debug: true,
-    supportedLngs,
-    resources
+    // a text that is not a key (a game's name, a modal's title) is shown as it is, colons included
+    nsSeparator: false,
+    resources: { en: { translation: await response.json() } }
   }, function (err, t) {
     if (err) return console.error(err, t);
 
@@ -79,10 +75,33 @@ window.addEventListener('load', async function () {
 
     Gamepad.init();
 
-    console.log($t('title.sessions'));
     initialize();
   });
 });
+
+// What the general settings decide about the whole interface. The server calls this with the
+// saved values when the interface loads, and again whenever they are changed.
+async function applyPreferences(theme, language) {
+  // without a theme of its own daisyUI follows the system's
+  if (theme === 'light' || theme === 'dark') document.documentElement.setAttribute('data-theme', theme);
+  else document.documentElement.removeAttribute('data-theme');
+
+  if (language === i18next.language) return;
+  if (!i18next.hasResourceBundle(language, 'translation')) {
+    const response = await fetch(`/static/locales/${language}.json`);
+    i18next.addResourceBundle(language, 'translation', await response.json());
+  }
+  await i18next.changeLanguage(language);
+  // what is on screen was translated as it was swapped in, so it is asked to do that again
+  document.querySelectorAll('[hx-ext~="i18n"]').forEach(element => htmx.trigger(element, 'i18n'));
+}
+
+// Ticks or unticks every video of a page when told which, and counts the ticked ones either way.
+function selectVideos(type, checked) {
+  const videos = [...document.querySelectorAll(`#${type}List input[name=video]`)];
+  if (checked !== undefined) videos.forEach(video => video.checked = checked);
+  document.getElementById(`${type}-selected`).textContent = videos.filter(video => video.checked).length;
+}
 
 // Settings tabs with conditional sections are re-rendered by the server after a save, so that
 // the markup always matches the model. Only the generic 'PUT /settings' needs this; the dedicated
@@ -100,7 +119,7 @@ function dropdownItemPicked(item) {
   const select = dropdown.querySelector('select');
 
   select.value = item.value;
-  select.nextElementSibling.innerText = item.innerText;
+  dropdownLabelPicked(select.nextElementSibling, item);
   htmx.trigger(select, 'change');
 
   // collapsing the <details> hides the item that was focused, so hand focus back to the button
@@ -108,9 +127,18 @@ function dropdownItemPicked(item) {
   dropdown.querySelector('summary').focus();
 }
 
+// The label of a Dropdown shows the entry that was picked. It takes the entry's key along with
+// its text, as a label is translated from its key again whenever the language changes; an entry
+// without one is shown as it is, which is also what translating its text comes to.
+function dropdownLabelPicked(label, entry) {
+  label.innerText = entry.textContent;
+  label.setAttribute('hx-t', entry.getAttribute('hx-t') ?? entry.textContent);
+}
+
 const handlePopState = function (e) {
   let url = window.location.pathname;
-  if (e !== undefined && e.state !== undefined) url = e.state;
+  // the entry the interface was loaded on has no state, only its address
+  if (e !== undefined && e.state) url = e.state;
   switch (url) {
     case "/clips":
       showClips(false);
@@ -118,7 +146,7 @@ const handlePopState = function (e) {
     case "/sessions":
     default:
       if (url.startsWith("/player/")) {
-        playPauseVideo(url.replace('/player/', ''))
+        playPauseVideo(decodeURIComponent(url.replace('/player/', '')));
       } else {
         showSessions(false);
       }
@@ -165,60 +193,8 @@ function initialize() {
   document.body.appendChild(newDiv);
   htmx.process(newDiv);
 
-  if (window.chrome !== undefined) {
+  // only the app's own window listens for this; a browser on the same address has no webview
+  if (window.chrome !== undefined && window.chrome.webview !== undefined) {
     window.chrome.webview.postMessage("Initialize");
-    return;
   }
-  //if (window.external.sendMessage !== undefined) {
-  //  window.external.sendMessage(JSON.stringify({ message: "Initialize", data: null }));
-  //  return;
-  //}
 }
-
-//const patchedSend = async function () {
-//  // Make readonly properties writable
-//  Object.defineProperty(this, "readyState", { writable: true })
-//  Object.defineProperty(this, "status", { writable: true })
-//  Object.defineProperty(this, "statusText", { writable: true })
-//  Object.defineProperty(this, "response", { writable: true })
-
-//  // Set response
-//  console.log(this.path, { data: JSON.stringify(this.params) });
-//  window.chrome.webview.postMessage({
-//    message: this.path,
-//    data: JSON.stringify(this.params),
-//    userAgent: window.navigator.userAgent
-//  });
-//  this.response = '</>';
-//  this.readyState = XMLHttpRequest.DONE;
-//  this.status = 200;
-//  this.statusText = "OK";
-
-//  // We only need load event to trigger a XHR response
-//  this.dispatchEvent(new ProgressEvent("load"));
-//};
-
-// If this is inside of a WebView2 component, we need to patch HTMX requests to use
-// CoreWebView2's messaging protocol instead of making HTTP requests
-//if (window.chrome !== undefined && window.chrome.webview.postMessage !== undefined) {
-//  // listen for WebView2 messages and attempt to swap in html
-//  // html fragments should be 'hx-swap-oob' for successful swaps
-//  window.chrome.webview.addEventListener("message", (event) => {
-//    htmx.swap(
-//      document.createElement('div'),
-//      event.data.data,
-//      { swapStyle: 'none' },
-//      {
-//        afterSwapCallback: () => {
-//          console.log(event.data.message, { data: event.data.data });
-//          SpatialNavigation.makeFocusable();
-//        }
-//      });
-//  });
-//  document.addEventListener('htmx:beforeSend', (event) => {
-//    const path = event.detail.requestConfig.path;
-//    event.detail.xhr.path = path;
-//    event.detail.xhr.params = event.detail.requestConfig.parameters;
-//    event.detail.xhr.send = patchedSend;
-//  });
-//}

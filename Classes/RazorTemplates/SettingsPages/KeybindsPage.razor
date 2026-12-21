@@ -1,0 +1,44 @@
+@using RePlays.Services;
+@using RePlays.Classes.RazorTemplates.Components;
+
+@{
+	var settings = SettingsService.Settings.keybindSettings;
+}
+
+<script>
+	// this fragment is re-rendered by the server on every change, so re-arm gamepad/keyboard focus
+	if (window.$sn !== undefined) $sn.makeFocusable();
+</script>
+
+<div class="flex flex-col h-full">
+	<h1 class="label-text font-bold text-lg pt-1" hx-t="settings.keybinds.heading" hx-ext="i18n" />
+	<span class="label-text text-xs pb-2" hx-t="settings.keybinds.desc" hx-ext="i18n" />
+
+	@foreach (var keybind in settings) {
+		var route = $"/settings/keybinds?id={Uri.EscapeDataString(keybind.Key)}";
+		// the action whose button was clicked: the key hook saves whatever is pressed next to it
+		var listening = KeybindService.EditId == keybind.Key;
+		<div class="flex items-center gap-3 px-1 py-1">
+			<span class="label-text font-semibold w-48 shrink-0" hx-t="@($"settings.keybinds.action.{keybind.Key}")" hx-ext="i18n" />
+			@* Clicking starts listening and leaving stops it. The id lets htmx hand focus back after
+			   the re-render that follows a click; the listening look depends on that focus, so it
+			   ends with it without another round trip. *@
+			<button id="@($"keybind-{keybind.Key}")" hx-put="@route" hx-trigger="click, blur" hx-swap="none"
+					hx-vals='js:{editing: event.type === "click"}'
+					class="btn btn-xs flex-1 focusable group @(listening ? "focus:bg-yellow-600 focus:border-yellow-600 focus:text-white" : "")">
+				<span class="@(listening ? "group-focus:hidden" : "")">
+					@if (keybind.Value.keys == null || keybind.Value.keys.Length == 0) {
+						<span hx-t="settings.keybinds.none" hx-ext="i18n" />
+					}
+					else {
+						@string.Join(" + ", keybind.Value.keys)
+					}
+				</span>
+				@if (listening) {
+					<span class="hidden group-focus:inline" hx-t="settings.keybinds.listening" hx-ext="i18n" />
+				}
+			</button>
+			<Toggle name="enabled" hx_put="@route" label="settings.keybinds.enable" value="@(!keybind.Value.disabled)" />
+		</div>
+	}
+</div>

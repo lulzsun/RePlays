@@ -7,10 +7,12 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using RePlays.Classes.RazorTemplates;
-using RePlays.Classes.RazorTemplates.SettingsPages;
+using RePlays.Classes.RazorTemplates.Components;
 using RePlays.Utils;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net.WebSockets;
@@ -86,18 +88,52 @@ namespace RePlays.Classes.Utils {
                     // Map WebSocket endpoint
                     app.Use(async (context, next) => {
                         if (context.Request.Path == "/ws" && context.WebSockets.IsWebSocketRequest) {
+                            // browsers do not hold websockets to the same-origin policy, so without
+                            // this any site the user visits could listen in on what is pushed
+                            var origin = context.Request.Headers["Origin"].ToString();
+                            if (origin != "" && origin != "http://localhost:3001") {
+                                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                                return;
+                            }
                             var webSocket = await context.WebSockets.AcceptWebSocketAsync();
-                            activeSockets.Add(webSocket);
+                            lock (activeSockets) activeSockets.Add(webSocket);
                             await HandleWebSocket(context, webSocket);
                         }
                         else await next();
                     });
 
+                    // Everything the interface changes, it changes through htmx, which marks its
+                    // requests with a header that a page of another site cannot add without a CORS
+                    // preflight (which is never answered here). Refusing the rest keeps other sites
+                    // from driving these routes.
+                    app.Use(async (context, next) => {
+                        if (context.Request.Method != "GET" && !context.Request.Headers.ContainsKey("HX-Request")) {
+                            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                            return;
+                        }
+                        await next();
+                    });
+
                     app.UseRouter(routes => {
+                        static async Task<JsonObject> ReadJsonBody(HttpContext context) {
+                            using StreamReader reader = new(context.Request.Body, Encoding.UTF8);
+                            var body = await reader.ReadToEndAsync();
+                            if (string.IsNullOrWhiteSpace(body)) return [];
+                            return JsonNode.Parse(body)?.AsObject() ?? [];
+                        }
+
+                        static async Task Respond(HttpContext context, string html = "Ok") {
+                            context.Response.ContentType = "text/html";
+                            await context.Response.WriteAsync(html);
+                        }
+
                         // Prepares index.html app
                         routes.MapGet("initialize", async context => {
                             var html = HtmlRendererFactory.RenderHtmlAsync<App>().Result;
-                            await context.Response.WriteAsync(html);
+                            // The theme and language, and the toasts and modals raised while no
+                            // interface was connected, all target containers inside the app, so
+                            // they go after it
+                            await Respond(context, html + RenderPreferences() + RenderPending());
                         });
 
                         async Task RenderIndexHtml(HttpContext context) {
@@ -124,18 +160,67 @@ namespace RePlays.Classes.Utils {
                             await context.Response.WriteAsync($"{json}");
                         });
 
-                        // Retrieve videos
+                        // Retrieve videos, filtered the way the interface last asked for them
+                        async Task RenderVideos(HttpContext context) {
+                            var parameters = new Dictionary<string, object?> {
+                                ["game"] = videoSortSettings.game,
+                                ["sortBy"] = videoSortSettings.sortBy,
+                                ["isRePlaysWebView"] = context.Request.Headers["User-Agent"].ToString().Equals("RePlays/WebView")
+                            };
+                            await Respond(context, HtmlRendererFactory.RenderHtmlAsync<VideosPage>(ParameterView.FromDictionary(parameters)).Result);
+                        }
+
                         routes.MapGet("videos", async context => {
-                            var userAgent = context.Request.Headers["User-Agent"].ToString();
                             var game = context.Request.Query["game"].ToString();
                             var sortBy = context.Request.Query["sortBy"].ToString();
-                            var parameters = new Dictionary<string, object?> {
-                                [nameof(game)] = game,
-                                [nameof(sortBy)] = sortBy,
-                                ["isRePlaysWebView"] = userAgent.Equals("RePlays/WebView")
-                            };
-                            var html = HtmlRendererFactory.RenderHtmlAsync<VideosPage>(ParameterView.FromDictionary(parameters)).Result;
-                            await context.Response.WriteAsync(html);
+                            if (game != "") videoSortSettings.game = game;
+                            if (sortBy is "Latest" or "Oldest" or "Smallest" or "Largest") videoSortSettings.sortBy = sortBy;
+                            await RenderVideos(context);
+                        });
+
+                        routes.MapPost("recording/stop", async context => {
+                            RecordingService.StopRecording(true);
+                            await Respond(context);
+                        });
+
+                        // Confirmed from the modal that announces a downloaded update
+                        routes.MapPost("restart", async context => {
+                            await Respond(context);
+                            Updater.Restart();
+                        });
+
+                        // Folders and files are opened by what they are rather than by path, so that
+                        // these routes cannot be used to open anything else
+                        routes.MapPost("show/{target}", async context => {
+                            var settings = SettingsService.Settings;
+                            switch (context.GetRouteValue("target") as string) {
+                                case "videoSaveDir":
+                                    Functions.ShowInFileManager(settings.storageSettings.videoSaveDir);
+                                    break;
+                                case "tempSaveDir":
+                                    Functions.ShowInFileManager(settings.storageSettings.tempSaveDir);
+                                    break;
+                                case "localFolderDir":
+                                    Functions.ShowInFileManager(settings.uploadSettings.localFolderSettings.dir);
+                                    break;
+                                case "logs":
+                                    Functions.ShowInFileManager(Path.Join(Functions.GetCfgFolder(), "logs.txt"), true);
+                                    break;
+                                case "license":
+#if DEBUG
+                                    var license = Path.Join(Functions.GetSolutionPath(), "LICENSE");
+#else
+                                    var license = Path.Join(Functions.GetStartupPath(), "LICENSE");
+#endif
+                                    if (!File.Exists(license)) break;
+#if WINDOWS
+                                    Process.Start("notepad.exe", $"\"{license}\"");
+#else
+                                    Process.Start("xdg-open", license);
+#endif
+                                    break;
+                            }
+                            await Respond(context);
                         });
 
                         // Save user settings
@@ -146,39 +231,32 @@ namespace RePlays.Classes.Utils {
                             using (var reader = new StreamReader(context.Request.Body, Encoding.UTF8)) {
                                 requestBody = await reader.ReadToEndAsync();
                             }
-                            Logger.WriteLine(requestBody);
+                            // passwords are part of the upload settings, so they are kept out of the log
+                            Logger.WriteLine(requestBody.Contains("password") ? "{Settings with a password are not logged}" : requestBody);
                             try {
                                 SettingsService.SaveSetting(requestBody);
                             }
                             catch (JsonException ex) {
                                 // an out of range or non numeric field should not take down the request pipeline
-                                Logger.WriteLine($"Could not save setting '{requestBody}': {ex.Message}");
+                                Logger.WriteLine($"Could not save setting: {ex.Message}");
                                 context.Response.StatusCode = StatusCodes.Status400BadRequest;
                                 await context.Response.WriteAsync("Invalid setting");
                                 return;
                             }
 
-                            context.Response.StatusCode = StatusCodes.Status200OK;
-                            await context.Response.WriteAsync("Ok");
+                            // the theme and language are applied to the document itself, so they are
+                            // handed back whenever they may have changed
+                            await Respond(context, requestBody.Contains("generalSettings") ? RenderPreferences() : "Ok");
                         });
 
-                        // Renders the capture settings tab as an out-of-band swap. Settings that change
-                        // which controls are visible (or what their options are) respond with this so the
+                        // Renders a settings tab as an out-of-band swap. Settings that change which
+                        // controls are visible (or what their options are) respond with this so the
                         // markup never drifts from the model.
-                        async Task RenderCapturePage(HttpContext context) {
-                            var html = HtmlRendererFactory.RenderHtmlAsync<CapturePage>().Result;
-                            context.Response.ContentType = "text/html";
-                            await context.Response.WriteAsync($"<div hx-swap-oob=\"innerHTML:#sett-capture-page\">{html}</div>");
+                        static Task RenderSettingsPage(HttpContext context, string page) {
+                            return Respond(context, RenderSettingsTab(page));
                         }
 
-                        static async Task<JsonObject> ReadJsonBody(HttpContext context) {
-                            using StreamReader reader = new(context.Request.Body, Encoding.UTF8);
-                            var body = await reader.ReadToEndAsync();
-                            if (string.IsNullOrWhiteSpace(body)) return [];
-                            return JsonNode.Parse(body)?.AsObject() ?? [];
-                        }
-
-                        routes.MapGet("settings/capture", RenderCapturePage);
+                        routes.MapGet("settings/{page}", context => RenderSettingsPage(context, context.GetRouteValue("page") as string));
 
                         // Video quality presets set several fields at once
                         routes.MapPut("settings/capture/preset", async context => {
@@ -200,11 +278,11 @@ namespace RePlays.Classes.Utils {
                                     break;
                                 default:
                                     Logger.WriteLine($"Ignoring unknown video quality preset '{preset}'");
-                                    await RenderCapturePage(context);
+                                    await RenderSettingsPage(context, "capture");
                                     return;
                             }
                             SettingsService.SaveSettings();
-                            await RenderCapturePage(context);
+                            await RenderSettingsPage(context, "capture");
                         });
 
                         // FileFormat is immutable, so it is picked out of the cache rather than merged field by field
@@ -219,7 +297,7 @@ namespace RePlays.Classes.Utils {
                                 captureSettings.fileFormat = fileFormat;
                                 SettingsService.SaveSettings();
                             }
-                            await RenderCapturePage(context);
+                            await RenderSettingsPage(context, "capture");
                         });
 
                         // Audio devices are a list, which the settings json merge cannot patch in place,
@@ -248,7 +326,7 @@ namespace RePlays.Classes.Utils {
                                 devices.Add(new AudioDevice(cached.deviceId, cached.deviceLabel, isInput));
                                 SettingsService.SaveSettings();
                             }
-                            await RenderCapturePage(context);
+                            await RenderSettingsPage(context, "capture");
                         });
 
                         routes.MapDelete("settings/capture/audiodevice", async context => {
@@ -256,7 +334,7 @@ namespace RePlays.Classes.Utils {
                             if (GetAudioDeviceList(context).RemoveAll(d => d.deviceId == deviceId) > 0) {
                                 SettingsService.SaveSettings();
                             }
-                            await RenderCapturePage(context);
+                            await RenderSettingsPage(context, "capture");
                         });
 
                         // Volume/denoiser do not change the shape of the page, so they respond with nothing
@@ -283,6 +361,12 @@ namespace RePlays.Classes.Utils {
                             await context.Response.WriteAsync("Ok");
                         });
 
+                        // The download reports its progress through a toast, and pushes the settings
+                        // back out once the SDK is in place
+                        routes.MapPost("settings/capture/nvidiasdk", async context => {
+                            Functions.DownloadNvidiaAudioSDK();
+                            await Respond(context);
+                        });
 
                         // Checking for updates is an action rather than a setting, so it gets its own
                         // route. It responds with nothing: the check runs in the background and pushes a
@@ -296,16 +380,25 @@ namespace RePlays.Classes.Utils {
                             await context.Response.WriteAsync("Ok");
                         });
 
+                        // The encoder decides which codecs are on offer and "original" fps is the
+                        // absence of a value, neither of which a field by field merge can express
+                        routes.MapPut("settings/editor", async context => {
+                            var clipSettings = SettingsService.Settings.clipSettings;
+                            var body = await ReadJsonBody(context);
+
+                            if (body["renderHardware"]?.ToString() is "CPU" or "GPU") {
+                                clipSettings.renderHardware = body["renderHardware"].ToString();
+                                clipSettings.renderCodec = Functions.GetClipCodecs(clipSettings.renderHardware)[0].value;
+                            }
+                            if (body.ContainsKey("renderCustomFps")) {
+                                clipSettings.renderCustomFps = uint.TryParse(body["renderCustomFps"]?.ToString(), out var fps) && fps > 0 ? fps : null;
+                            }
+                            SettingsService.SaveSettings();
+                            await RenderSettingsPage(context, "editor");
+                        });
+
                         // Same shape as the capture tab: the whitelist/blacklist markup follows the
                         // model, so every mutation answers with a re-render of the whole tab.
-                        async Task RenderDetectionPage(HttpContext context) {
-                            var html = HtmlRendererFactory.RenderHtmlAsync<DetectionPage>().Result;
-                            context.Response.ContentType = "text/html";
-                            await context.Response.WriteAsync($"<div hx-swap-oob=\"innerHTML:#sett-detection-page\">{html}</div>");
-                        }
-
-                        routes.MapGet("settings/detection", RenderDetectionPage);
-
                         // Adding a program means prompting for an executable, so there is nothing to
                         // send in the body beyond which list it lands in
                         routes.MapPost("settings/detection/program", async context => {
@@ -313,7 +406,7 @@ namespace RePlays.Classes.Utils {
                             var list = context.Request.Query["list"].ToString();
                             if (list != "whitelist" && list != "blacklist") {
                                 Logger.WriteLine($"Ignoring add to unknown detection list '{list}'");
-                                await RenderDetectionPage(context);
+                                await RenderSettingsPage(context, "detection");
                                 return;
                             }
 
@@ -338,7 +431,7 @@ namespace RePlays.Classes.Utils {
                                 Logger.WriteLine($"Added {exe} to blacklist");
                                 SettingsService.SaveSettings();
                             }
-                            await RenderDetectionPage(context);
+                            await RenderSettingsPage(context, "detection");
                         });
 
                         routes.MapDelete("settings/detection/program", async context => {
@@ -354,7 +447,7 @@ namespace RePlays.Classes.Utils {
                                 Logger.WriteLine($"Removed {exe} from {list}");
                                 SettingsService.SaveSettings();
                             }
-                            await RenderDetectionPage(context);
+                            await RenderSettingsPage(context, "detection");
                         });
 
                         // Renaming does not change the shape of the page, so it responds with nothing
@@ -380,67 +473,131 @@ namespace RePlays.Classes.Utils {
                             await context.Response.WriteAsync("Ok");
                         });
 
-                        // Map another GET route with a path parameter
-                        // Note: Path parameters are usually accessed via context.GetRouteValue()
-                        //routes.MapGet("greet/{name}", async context => {
-                        //    var name = context.GetRouteValue("name") as string;
-                        //    await context.Response.WriteAsync($"Greetings, {name} (old style)!");
-                        //});
+                        // A keybind is captured by the global key hook rather than by the page (which
+                        // would miss mouse buttons and the keys a webview keeps for itself), so the
+                        // interface only says which action is listening. Once the keys are released
+                        // the hook saves them and pushes the tab back out.
+                        routes.MapPut("settings/keybinds", async context => {
+                            var keybindSettings = SettingsService.Settings.keybindSettings;
+                            var id = context.Request.Query["id"].ToString();
+                            var body = await ReadJsonBody(context);
 
-                        // Example of a POST route
-                        routes.MapPost("submit", async context => {
-                            context.Response.StatusCode = StatusCodes.Status200OK;
-                            await context.Response.WriteAsync("Data submitted successfully (old style)!");
+                            if (!keybindSettings.TryGetValue(id, out var keybind)) {
+                                context.Response.StatusCode = StatusCodes.Status404NotFound;
+                                await context.Response.WriteAsync("Unknown keybind");
+                                return;
+                            }
+                            if (bool.TryParse(body["enabled"]?.ToString(), out var enabled)) {
+                                // CustomKeybind is a struct, so it has to be written back into the dictionary
+                                keybind.disabled = !enabled;
+                                keybindSettings[id] = keybind;
+                                SettingsService.SaveSettings();
+                            }
+                            if (bool.TryParse(body["editing"]?.ToString(), out var editing) && editing) {
+                                // the button that was clicked shows that it is listening
+                                KeybindService.EditId = id;
+                                await RenderSettingsPage(context, "keybinds");
+                                return;
+                            }
+                            // Leaving the button stops the listening. Nothing is swapped for that
+                            // (nor for the toggle): the click that took focus away is still in
+                            // flight, and replacing its target would swallow it.
+                            if (!editing && KeybindService.EditId == id) KeybindService.EditId = null;
+                            await Respond(context);
                         });
 
-                        // You can also map a generic "default" route, often used for MVC controllers
-                        // routes.MapRoute(
-                        //     name: "default",
-                        //     template: "{controller=Home}/{action=Index}/{id?}");
+                        // An empty (or senseless) limit means no limit, which is stored as -1
+                        routes.MapPut("settings/storage", async context => {
+                            var storageSettings = SettingsService.Settings.storageSettings;
+                            var body = await ReadJsonBody(context);
 
-                        // --- CATCH-ALL ROUTE ---
-                        // This route must be the LAST one defined in your UseRouter block.
-                        // It uses a wildcard segment "{*path}" to match any remaining path.
-                        routes.MapGet("{*path}", async context => {
-                            // Important: Check if the response has already started
-                            if (context.Response.HasStarted) {
+                            static int ParseLimit(JsonNode value) => int.TryParse(value?.ToString(), out var limit) && limit > 0 ? limit : -1;
+                            if (body.ContainsKey("manageSpaceLimit")) storageSettings.manageSpaceLimit = ParseLimit(body["manageSpaceLimit"]);
+                            if (body.ContainsKey("manageTimeLimit")) storageSettings.manageTimeLimit = ParseLimit(body["manageTimeLimit"]);
+                            SettingsService.SaveSettings();
+                            await RenderSettingsPage(context, "storage");
+                        });
+
+                        // Changing a folder means prompting for one, so there is nothing to send in
+                        // the body beyond which folder it is
+                        routes.MapPost("settings/folder", async context => {
+                            var settings = SettingsService.Settings;
+                            var type = context.Request.Query["type"].ToString();
+                            if (type is not ("videoSaveDir" or "tempSaveDir" or "localFolderDir")) {
+                                context.Response.StatusCode = StatusCodes.Status404NotFound;
+                                await context.Response.WriteAsync("Unknown folder");
                                 return;
                             }
 
-                            // Get the full path that wasn't matched by other routes
-                            var unmatchedPath = context.GetRouteValue("path") as string ?? "";
+                            var folder = Functions.PickFolder();
+                            if (folder == null) {
+                                // cancelled dialog: leave the tab exactly as it was
+                                await Respond(context);
+                                return;
+                            }
+                            if (type == "videoSaveDir") settings.storageSettings.videoSaveDir = folder;
+                            else if (type == "tempSaveDir") settings.storageSettings.tempSaveDir = folder;
+                            else settings.uploadSettings.localFolderSettings.dir = folder;
+                            SettingsService.SaveSettings();
 
-                            // --- Option A: Return a 404 Not Found for API-like requests ---
-                            // You might want to distinguish between a "not found API" and a "not found static file"
-                            // If the original request (before API prefix middleware) started with /api/
-                            // and it got here, it means no API route matched.
+                            if (type == "videoSaveDir") UpdateVideos();
+                            await RenderSettingsPage(context, type == "localFolderDir" ? "upload" : "storage");
+                        });
 
-                            // Note: If you used the API prefix middleware, the context.Request.Path here
-                            // will *not* have the /api/ prefix. You might need to check the original path
-                            // or make a design decision if this catch-all is only for API 404s.
+                        // The custom uploader's headers and url parameters are arrays, which the
+                        // settings json merge cannot patch in place, so each mutation gets its own route
+                        static KeyValuePair<string, string>[] GetCustomUploaderList(HttpContext context) {
+                            var customUploaderSettings = SettingsService.Settings.uploadSettings.customUploaderSettings;
+                            return context.Request.Query["list"].ToString() switch {
+                                "headers" => customUploaderSettings.headers,
+                                "urlparams" => customUploaderSettings.urlparams,
+                                _ => null
+                            };
+                        }
 
-                            // For now, let's assume if it reaches here, it's a general 404
+                        static void SetCustomUploaderList(HttpContext context, IEnumerable<KeyValuePair<string, string>> items) {
+                            var customUploaderSettings = SettingsService.Settings.uploadSettings.customUploaderSettings;
+                            if (context.Request.Query["list"].ToString() == "headers") customUploaderSettings.headers = [.. items];
+                            else customUploaderSettings.urlparams = [.. items];
+                            SettingsService.SaveSettings();
+                        }
+
+                        routes.MapPost("settings/upload/custom", async context => {
+                            var items = GetCustomUploaderList(context);
+                            if (items != null) SetCustomUploaderList(context, items.Append(new("", "")));
+                            await RenderSettingsPage(context, "upload");
+                        });
+
+                        routes.MapDelete("settings/upload/custom", async context => {
+                            var items = GetCustomUploaderList(context);
+                            if (items != null && int.TryParse(context.Request.Query["index"], out var index)) {
+                                SetCustomUploaderList(context, items.Where((_, i) => i != index));
+                            }
+                            await RenderSettingsPage(context, "upload");
+                        });
+
+                        // Editing a row does not change the shape of the page, so it responds with
+                        // nothing rather than swapping the field the user is still typing in
+                        routes.MapPut("settings/upload/custom", async context => {
+                            var items = GetCustomUploaderList(context);
+                            var body = await ReadJsonBody(context);
+
+                            if (items == null || !int.TryParse(context.Request.Query["index"], out var index) || index < 0 || index >= items.Length) {
+                                context.Response.StatusCode = StatusCodes.Status404NotFound;
+                                await context.Response.WriteAsync("Unknown entry");
+                                return;
+                            }
+                            items[index] = new(body["key"]?.ToString() ?? items[index].Key, body["value"]?.ToString() ?? items[index].Value);
+                            SetCustomUploaderList(context, items);
+                            await Respond(context);
+                        });
+
+                        // Anything not matched above (static files are served earlier in the
+                        // pipeline) does not exist
+                        routes.MapGet("{*path}", async context => {
+                            if (context.Response.HasStarted) return;
                             context.Response.StatusCode = StatusCodes.Status404NotFound;
-                            await context.Response.WriteAsync($"404 - Resource '{unmatchedPath}' Not Found.");
-
-
-                            // --- Option B: Serve index.html for SPAs (comment out Option A if using this) ---
-                            // This route will catch anything that wasn't a specific API route
-                            // and wasn't served by static files (which are typically earlier in the pipeline).
-                            // This is ideal for single-page applications where any unhandled route
-                            // should load the main index.html file.
-
-                            // var filePath = Path.Combine(webRootDir, "index.html");
-                            // if (File.Exists(filePath))
-                            // {
-                            //     context.Response.ContentType = "text/html";
-                            //     await context.Response.SendFileAsync(filePath);
-                            // }
-                            // else
-                            // {
-                            //     context.Response.StatusCode = StatusCodes.Status404NotFound;
-                            //     await context.Response.WriteAsync($"404 - Not Found. Index file not available. Path: {unmatchedPath}");
-                            // }
+                            await context.Response.WriteAsync($"404 - Resource '{context.GetRouteValue("path")}' Not Found.");
                         });
                     });
                 })
@@ -456,23 +613,30 @@ namespace RePlays.Classes.Utils {
         }
 
         public static List<WebSocket> GetActiveSockets() {
-            return [.. activeSockets];
+            lock (activeSockets) return [.. activeSockets];
         }
 
         private static async Task HandleWebSocket(HttpContext _, WebSocket webSocket) {
             var buffer = new byte[1024 * 4];
 
-            while (webSocket.State == WebSocketState.Open) {
-                var result = await webSocket.ReceiveAsync(new ArraySegment<byte>(buffer), CancellationToken.None);
+            try {
+                while (webSocket.State == WebSocketState.Open) {
+                    var result = await webSocket.ReceiveAsync(new ArraySegment<byte>(buffer), CancellationToken.None);
 
-                if (result.MessageType == WebSocketMessageType.Text) {
-                    var receivedMessage = Encoding.UTF8.GetString(buffer, 0, result.Count);
-                    Logger.WriteLine($"Websocket message received: {receivedMessage}");
+                    if (result.MessageType == WebSocketMessageType.Text) {
+                        var receivedMessage = Encoding.UTF8.GetString(buffer, 0, result.Count);
+                        Logger.WriteLine($"Websocket message received: {receivedMessage}");
+                    }
+                    else if (result.MessageType == WebSocketMessageType.Close) {
+                        await webSocket.CloseAsync(result.CloseStatus.Value, result.CloseStatusDescription, CancellationToken.None);
+                    }
                 }
-                else if (result.MessageType == WebSocketMessageType.Close) {
-                    await webSocket.CloseAsync(result.CloseStatus.Value, result.CloseStatusDescription, CancellationToken.None);
-                    activeSockets.Remove(webSocket);
-                }
+            }
+            catch (WebSocketException) {
+                // the interface went away without saying goodbye (i.e. its webview was disposed)
+            }
+            finally {
+                lock (activeSockets) activeSockets.Remove(webSocket);
             }
         }
     }

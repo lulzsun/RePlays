@@ -4,10 +4,13 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using RePlays.Classes.RazorTemplates;
 using RePlays.Classes.RazorTemplates.Components;
+using RePlays.Classes.RazorTemplates.SettingsPages;
 using RePlays.Classes.Utils;
 using RePlays.Services;
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Net;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
@@ -19,11 +22,28 @@ namespace RePlays.Utils {
 
     public class WebInterface {
 
-        public static Dictionary<string, string> modalList = new();
+        // modals raised while no interface was connected (i.e. minimized to tray), shown on the next initialize
+        public static List<string> modalList = [];
         public static Dictionary<string, string> toastList = new();
+        // the filter the interface last asked for, so a refresh pushed by the server keeps it
         public static VideoSortSettings videoSortSettings = new() {
             game = "All Games",
             sortBy = "Latest"
+        };
+        /// <summary>
+        /// The settings tabs, in sidebar order. SettingsPage lays them out from this and the web
+        /// server re-renders a single one from it, so a tab only has to be listed here to exist.
+        /// </summary>
+        public static readonly Dictionary<string, Type> settingsPages = new() {
+            ["general"] = typeof(GeneralPage),
+            ["capture"] = typeof(CapturePage),
+            ["editor"] = typeof(EditorPage),
+            ["detection"] = typeof(DetectionPage),
+            ["keybinds"] = typeof(KeybindsPage),
+            ["upload"] = typeof(UploadPage),
+            ["storage"] = typeof(StoragePage),
+            ["help"] = typeof(HelpPage),
+            ["about"] = typeof(AboutPage),
         };
 
         public static class HtmlRendererFactory {
@@ -47,44 +67,15 @@ namespace RePlays.Utils {
             }
 
             public static async Task<string> RenderHtmlAsync<TComponent>(ParameterView parameters) where TComponent : IComponent {
+                return await RenderHtmlAsync(typeof(TComponent), parameters);
+            }
+
+            public static async Task<string> RenderHtmlAsync(Type componentType, ParameterView parameters) {
                 await using var htmlRenderer = await CreateHtmlRendererAsync();
                 return await htmlRenderer.Dispatcher.InvokeAsync(async () =>
-                    (await htmlRenderer.RenderComponentAsync<TComponent>(parameters)).ToHtmlString()
+                    (await htmlRenderer.RenderComponentAsync(componentType, parameters)).ToHtmlString()
                 );
             }
-        }
-
-        public static bool SendMessage(string message, string html = "") {
-            throw new Exception("Obsolete, do not use this.");
-
-            List<WebSocket> activeSockets = WebServer.GetActiveSockets();
-            foreach (var socket in activeSockets) {
-                var responseMessage = Encoding.UTF8.GetBytes(message);
-                Task.Run(() => {
-                    socket.SendAsync(new ArraySegment<byte>(responseMessage), WebSocketMessageType.Text, true, CancellationToken.None);
-                }).Wait();
-            }
-#if WINDOWS
-            if (WindowsInterface.webView2 == null || WindowsInterface.webView2.IsDisposed == true || WindowsInterface.webView2.Source.AbsolutePath.Contains("preload")) return false;
-            if (WindowsInterface.webView2.InvokeRequired) {
-                // Call this same method but make sure it is on UI thread
-                return WindowsInterface.webView2.Invoke(new Func<bool>(() => {
-                    return SendMessage(message);
-                }));
-            }
-            else {
-                if (html == "") {
-                    WindowsInterface.webView2.CoreWebView2.PostWebMessageAsJson(message);
-                }
-                else {
-                    var messageData = new { message, html };
-                    var jsonData = JsonSerializer.Serialize(messageData);
-                    WindowsInterface.webView2.CoreWebView2.PostWebMessageAsJson(jsonData);
-                }
-                return true;
-            }
-#endif
-            return true;
         }
 
         public static string ReceiveMessage(string message) {
@@ -106,41 +97,83 @@ namespace RePlays.Utils {
             return message;
         }
 
+        /// <summary>
+        /// Pushes html to every connected interface, where htmx swaps in its out-of-band fragments.
+        /// Returns false if there was nobody to push it to.
+        /// </summary>
         private static bool SendWebSocketMessage(string message) {
-            List<WebSocket> activeSockets = WebServer.GetActiveSockets();
-            foreach (var socket in activeSockets) {
-                var responseMessage = Encoding.UTF8.GetBytes(message);
-                Task.Run(() => {
-                    socket.SendAsync(new ArraySegment<byte>(responseMessage), WebSocketMessageType.Text, true, CancellationToken.None);
-                }).Wait();
+            var responseMessage = Encoding.UTF8.GetBytes(message);
+            bool sent = false;
+            foreach (var socket in WebServer.GetActiveSockets()) {
+                if (socket.State != WebSocketState.Open) continue;
+                try {
+                    socket.SendAsync(new ArraySegment<byte>(responseMessage), WebSocketMessageType.Text, true, CancellationToken.None).Wait();
+                    sent = true;
+                }
+                catch (Exception exception) {
+                    // a socket that went away mid-send is the interface closing, not an error of the caller
+                    Logger.WriteLine($"Failed to send message to interface: {exception.Message}");
+                }
             }
-            return true;
+            return sent;
+        }
+
+        /// <summary>
+        /// A settings tab as an out-of-band swap of its panel. Tabs are swapped one by one rather
+        /// than as a whole page so the tab the user has open stays open.
+        /// </summary>
+        public static string RenderSettingsTab(string page) {
+            if (!settingsPages.TryGetValue(page, out var componentType)) return "";
+            var html = HtmlRendererFactory.RenderHtmlAsync(componentType, ParameterView.Empty).Result;
+            return $"<div hx-swap-oob=\"innerHTML:#sett-{page}-page\">{html}</div>";
+        }
+
+        /// <summary>
+        /// The theme and language belong to the document rather than to any fragment, so they are
+        /// applied by a script: on initialize, and again whenever either setting is saved.
+        /// </summary>
+        public static string RenderPreferences() {
+            var settings = SettingsService.Settings.generalSettings;
+            var language = WebServer.GetAvailableLocales().Contains(settings.language) ? settings.language : "en";
+            return $"<div id=\"preferences\" hx-swap-oob=\"true\"><script>applyPreferences({JsonSerializer.Serialize(settings.theme)}, {JsonSerializer.Serialize(language)});</script></div>";
+        }
+
+        /// <summary>
+        /// Everything that was raised before the interface (re)connected: toasts still in progress
+        /// and the modals nobody was there to see.
+        /// </summary>
+        public static string RenderPending() {
+            string html;
+            lock (toastList) html = string.Concat(toastList.Values);
+            lock (modalList) {
+                html += string.Concat(modalList);
+                modalList.Clear();
+            }
+            return html;
         }
 
         public static void UpdateSettings() {
-            var html = HtmlRendererFactory.RenderHtmlAsync<SettingsPage>().Result;
-            SendWebSocketMessage(html);
+            SendWebSocketMessage(string.Concat(settingsPages.Keys.Select(RenderSettingsTab)));
         }
 
         public static void UpdateVideos() {
-            var html = """
-                <div hx-swap-oob="outerHTML:#update-videos" id="update-videos" hx-get="/videos" hx-vals='{"game": "All Games", "sortBy": "Latest"}' hx-trigger="load"/>
-                """;
-            SendWebSocketMessage(html);
+            // the interface fetches the list itself, so that the urls in it suit whoever is asking
+            var vals = WebUtility.HtmlEncode(JsonSerializer.Serialize(videoSortSettings));
+            SendWebSocketMessage($"<div hx-swap-oob=\"outerHTML:#update-videos\" id=\"update-videos\" hx-get=\"/videos\" hx-vals=\"{vals}\" hx-trigger=\"load\"></div>");
         }
 
-        public static async void DisplayModal(string context, string title = "Title", string icon = "none") {
+        /// <param name="hx_post">Route the Confirm button posts to. Without one the modal is only a notice.</param>
+        public static void DisplayModal(string context, string title = "Title", string icon = "none", string hx_post = null) {
             var parameters = new Dictionary<string, object?> {
                 [nameof(context)] = context,
                 [nameof(title)] = title,
                 [nameof(icon)] = icon,
+                [nameof(hx_post)] = hx_post,
             };
             var html = HtmlRendererFactory.RenderHtmlAsync<Modal>(ParameterView.FromDictionary(parameters)).Result;
 
-            bool success = SendWebSocketMessage(html);
-            if (!success) {
-                // if message was not successful (interface was probably minimized), save to list to show later
-                modalList[context] = html;
+            if (!SendWebSocketMessage(html)) {
+                lock (modalList) modalList.Add(html);
             }
         }
 
@@ -155,18 +188,16 @@ namespace RePlays.Utils {
             };
             var html = HtmlRendererFactory.RenderHtmlAsync<Toast>(ParameterView.FromDictionary(parameters)).Result;
 
-            if (toastList.ContainsKey(id)) {
-                if (toastList[id] == html) return; // prevents message flooding if toast is identical
+            lock (toastList) {
+                if (toastList.TryGetValue(id, out var current) && current == html) return; // prevents message flooding if toast is identical
                 toastList[id] = html;
             }
-            else toastList.Add(id, html);
 
             SendWebSocketMessage(html);
         }
 
         public static void DestroyToast(string id) {
-            if (toastList.ContainsKey(id))
-                toastList.Remove(id);
+            lock (toastList) toastList.Remove(id);
 
             var parameters = new Dictionary<string, object?> {
                 [nameof(id)] = id,

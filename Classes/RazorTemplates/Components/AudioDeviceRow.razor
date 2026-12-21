@@ -1,3 +1,4 @@
+@using RePlays.Services;
 @using RePlays.Utils;
 
 @code {
@@ -22,6 +23,12 @@
 		   hx-put="@route" hx-trigger="change" hx-swap="none"
 		   oninput="this.nextElementSibling.innerText = this.value + '%';" />
 	<span class="label-text w-10 shrink-0 text-right">@(device.deviceVolume)%</span>
+	@if (device.isInput && !hasNvidiaAudioSDK && SettingsService.Settings.generalSettings.device.gpuManufacturer == "NVIDIA") {
+		@* the denoiser comes with NVIDIA's audio SDK, which is fetched on request; the capture tab
+		   is pushed out again once it is in place *@
+		<button class="btn btn-xs shrink-0 focusable" hx-post="/settings/capture/nvidiasdk" hx-swap="none"
+				hx-t="settings.capture.audio.denoiser.download" hx-ext="i18n" />
+	}
 	@if (device.isInput && hasNvidiaAudioSDK) {
 		<label class="label cursor-pointer gap-2 shrink-0">
 			<span class="label-text text-xs" hx-t="settings.capture.audio.denoiser" hx-ext="i18n" />

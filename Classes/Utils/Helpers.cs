@@ -71,6 +71,58 @@ namespace RePlays.Utils {
 #endif
         }
 
+        /// <summary>
+        /// Prompts the user for a folder, returning null if they cancelled or the platform has no
+        /// picker. Runs on the interface's UI thread for the same reason as PickExecutable.
+        /// </summary>
+        public static string? PickFolder() {
+#if WINDOWS
+            static string? ShowDialog() {
+                using System.Windows.Forms.FolderBrowserDialog dialog = new();
+                if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK) return null;
+                return string.IsNullOrWhiteSpace(dialog.SelectedPath) ? null : dialog.SelectedPath;
+            }
+
+            var form = WindowsInterface.Instance;
+            if (form == null || form.IsDisposed) return null;
+            return (string?)form.Invoke((Func<string?>)ShowDialog);
+#else
+            Logger.WriteLine("Folder picker is not implemented on this platform");
+            return null;
+#endif
+        }
+
+        /// <summary>
+        /// Opens a folder in the platform's file manager. With select, path is a file and the
+        /// folder it is in opens with that file highlighted.
+        /// </summary>
+        public static void ShowInFileManager(string path, bool select = false) {
+            path = Path.GetFullPath(path);
+            if (select ? !File.Exists(path) : !Directory.Exists(path)) {
+                Logger.WriteLine($"Nothing to show at '{path}'");
+                return;
+            }
+#if WINDOWS
+            Process.Start("explorer.exe", select ? $"/select,\"{path}\"" : $"\"{path}\"");
+#else
+            Process.Start("xdg-open", select ? Path.GetDirectoryName(path) : path);
+#endif
+        }
+
+        /// <summary>
+        /// The ffmpeg encoders a clip can be re-encoded with (value, display name): those of the
+        /// GPU's vendor when rendering on the GPU, the software ones otherwise.
+        /// </summary>
+        public static List<(string value, string name)> GetClipCodecs(string renderHardware) {
+            var gpuManufacturer = renderHardware == "GPU" ? SettingsService.Settings.generalSettings.device.gpuManufacturer : null;
+            return gpuManufacturer switch {
+                "NVIDIA" => [("h264_nvenc", "H.264 (NVENC)"), ("hevc_nvenc", "H.265 (NVENC)")],
+                "AMD" => [("h264_amf", "H.264 (AMF)"), ("hevc_amf", "H.265 (AMF)")],
+                "Intel" => [("h264_qsv", "H.264 (Quick Sync)"), ("hevc_qsv", "H.265 (Quick Sync)")],
+                _ => [("libx264", "H.264 (libx264)"), ("libx265", "H.265 (libx265)")],
+            };
+        }
+
         public static void PlaySound(string fileName) {
 #if WINDOWS
             System.Media.SoundPlayer bookmarkSound = new(fileName);
@@ -89,12 +141,9 @@ namespace RePlays.Utils {
         }
 
         public static string GetRePlaysURI() {
-#if DEBUG 
+            // the interface is rendered by the local web server (see WebServer), so there is no
+            // file to open: every build loads it from there
             return "http://localhost:3001/";
-            return "file://" + GetSolutionPath() + "/wwwroot/index.html";
-#else
-            return "file://" + GetStartupPath() + "/wwwroot/index.html";
-#endif
         }
 
         public static string GetPlaysLtcFolder() {
@@ -329,16 +378,12 @@ namespace RePlays.Utils {
 
                 if (!probeFailed && (video.metadata.duration == 0 || video.metadata.fps == 0)) RememberFailure(failedProbes, file);
 
-                video.folder = "https://videos.replays.app/";
-
-                if (isRePlaysWebView)
+                // the interface is a page of the local web server, which cannot load file:// urls,
+                // so the videos are served to it by that same server
+                video.folder = "http://localhost:3001/";
 #if DEBUG && WINDOWS
-                    video.folder = "https://videos.replays.app/";
-#else
-                    video.folder = "file://" + Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file.FullName), "..")).Replace("\\", "/");
+                if (isRePlaysWebView) video.folder = "https://videos.replays.app/";
 #endif
-                else
-                    video.folder = "http://localhost:3001/";
 
                 if (!videoList.games.Contains(video.game)) videoList.games.Add(video.game);
 

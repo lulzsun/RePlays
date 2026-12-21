@@ -1,0 +1,115 @@
+@using System.Linq;
+@using RePlays.Services;
+@using RePlays.Classes.RazorTemplates.Components;
+
+@{
+	var settings = SettingsService.Settings.uploadSettings;
+	var custom = settings.customUploaderSettings;
+
+	// A password is only ever written: the stored one is encrypted and never sent back, so the
+	// field starts empty and its placeholder says whether there is one.
+	RenderFragment Field(string name, string label, string value, string type = "text") =>
+		@<label class="label cursor-pointer">
+			<span class="label-text font-semibold" hx-t="@label" hx-ext="i18n" />
+			<label class="input input-xs input-bordered flex items-center gap-2 w-72">
+				<input id="@($"sett-upload-{name.Replace("[", "-").Replace("]", "")}")" name="@name" type="@type"
+					   value="@(type == "password" ? "" : value)" placeholder="@(type == "password" && value != "" ? "••••••••" : "")"
+					   class="grow focusable bg-transparent"
+					   hx-put="/settings" hx-trigger="change" hx-swap="none" />
+			</label>
+		</label>;
+
+	// the custom uploader's headers and url parameters: rows of key/value, identified by position
+	RenderFragment Pairs(string list, string label, string add, KeyValuePair<string, string>[] pairs) =>
+		@<text>
+			<h3 class="label-text font-semibold px-1 pt-2" hx-t="@label" hx-ext="i18n" />
+			@foreach (var (pair, index) in pairs.Select((pair, index) => (pair, index))) {
+				var route = $"/settings/upload/custom?list={list}&index={index}";
+				<div class="flex items-center gap-3 px-1 py-1">
+					<label class="input input-xs input-bordered flex items-center gap-2 w-48">
+						<input name="key" type="text" value="@pair.Key" class="grow focusable bg-transparent"
+							   hx-put="@route" hx-trigger="change" hx-swap="none"
+							   hx-t-placeholder="settings.upload.custom.key" hx-ext="i18n" />
+					</label>
+					<label class="input input-xs input-bordered flex items-center gap-2 flex-1">
+						<input name="value" type="text" value="@pair.Value" class="grow focusable bg-transparent"
+							   hx-put="@route" hx-trigger="change" hx-swap="none"
+							   hx-t-placeholder="settings.upload.custom.value" hx-ext="i18n" />
+					</label>
+					<button class="btn btn-xs btn-ghost shrink-0 focusable" hx-delete="@route" hx-swap="none"
+							hx-t="settings.upload.custom.remove" hx-ext="i18n" />
+				</div>
+			}
+			<div class="px-1 py-1">
+				<button class="btn btn-xs focusable" hx-post="@($"/settings/upload/custom?list={list}")" hx-swap="none"
+						hx-t="@add" hx-ext="i18n" />
+			</div>
+		</text>;
+}
+
+<script>
+	// this fragment is re-rendered by the server on every change, so re-arm gamepad/keyboard focus
+	if (window.$sn !== undefined) $sn.makeFocusable();
+</script>
+
+<div class="flex flex-col h-full">
+	<Toggle name="uploadSettings[openAfterUpload]" label="settings.upload.openAfterUpload" value="@settings.openAfterUpload" />
+
+	@* RePlays *@
+	<h2 class="label-text font-bold pt-4 pb-1">
+		<a class="link focusable" href="https://replays.app" target="_blank" rel="noopener" hx-t="settings.upload.replays" hx-ext="i18n" />
+	</h2>
+	@Field("uploadSettings[rePlaysSettings][email]", "settings.upload.email", settings.rePlaysSettings.email, "email")
+	@Field("uploadSettings[rePlaysSettings][password]", "settings.upload.password", settings.rePlaysSettings.password, "password")
+
+	@* Streamable *@
+	<h2 class="label-text font-bold pt-4 pb-1">
+		<a class="link focusable" href="https://streamable.com" target="_blank" rel="noopener" hx-t="settings.upload.streamable" hx-ext="i18n" />
+	</h2>
+	@Field("uploadSettings[streamableSettings][email]", "settings.upload.email", settings.streamableSettings.email, "email")
+	@Field("uploadSettings[streamableSettings][password]", "settings.upload.password", settings.streamableSettings.password, "password")
+
+	@* Local Folder *@
+	<h2 class="label-text font-bold pt-4 pb-1" hx-t="settings.upload.localFolder" hx-ext="i18n" />
+	<div class="flex items-center gap-3 px-1 py-1">
+		<span class="label-text flex-1 truncate bg-base-200 rounded px-2 py-1" title="@settings.localFolderSettings.dir">@settings.localFolderSettings.dir</span>
+		<button class="btn btn-xs shrink-0 focusable" hx-post="/settings/folder?type=localFolderDir" hx-swap="none"
+				hx-t="settings.storage.browse" hx-ext="i18n" />
+		<button class="btn btn-xs btn-ghost shrink-0 focusable" hx-post="/show/localFolderDir" hx-swap="none"
+				hx-t="settings.storage.open" hx-ext="i18n" />
+	</div>
+
+	@* Custom *@
+	<h2 class="label-text font-bold pt-4 pb-1" hx-t="settings.upload.custom" hx-ext="i18n" />
+	@Field("uploadSettings[customUploaderSettings][url]", "settings.upload.custom.url", custom.url, "url")
+	<Dropdown name="uploadSettings[customUploaderSettings][method]" label="settings.upload.custom.method" value="@custom.method" text="@custom.method"
+			  items="@(new[] { "POST", "PUT", "PATCH" }.Select(m => DropdownItem.Literal(m, m)).ToList())" />
+	@Pairs("headers", "settings.upload.custom.headers", "settings.upload.custom.headers.add", custom.headers)
+	@Pairs("urlparams", "settings.upload.custom.urlparams", "settings.upload.custom.urlparams.add", custom.urlparams)
+	<Dropdown name="uploadSettings[customUploaderSettings][responseType]" label="settings.upload.custom.responseType" value="@custom.responseType" text="@custom.responseType"
+			  items="@(new[] { "JSON", "TEXT" }.Select(r => DropdownItem.Literal(r, r)).ToList())" />
+	@Field("uploadSettings[customUploaderSettings][responsePath]", "settings.upload.custom.responsePath", custom.responsePath)
+	<label class="px-1 pb-1 -mt-2">
+		<span class="label-text text-xs" hx-t="settings.upload.custom.responsePath.hint" hx-ext="i18n" />
+		<a class="link label-text text-xs focusable" href="https://jsonpath.com" target="_blank" rel="noopener">JSONPath</a>
+	</label>
+
+	@* Recent Links *@
+	@if (settings.recentLinks.Count > 0) {
+		<h2 class="label-text font-bold pt-4 pb-1" hx-t="settings.upload.recentLinks" hx-ext="i18n" />
+		@* stored as "[time] url", newest last *@
+		@foreach (var recentLink in Enumerable.Reverse(settings.recentLinks)) {
+			var link = recentLink.Split("] ", 2);
+			<div class="flex items-center gap-3 px-1 py-0.5">
+				<span class="label-text text-xs opacity-60 shrink-0">@link[0].TrimStart('[')</span>
+				@if (link.Length == 2 && (link[1].StartsWith("http://") || link[1].StartsWith("https://"))) {
+					<a class="link label-text text-xs truncate focusable" href="@link[1]" target="_blank" rel="noopener">@link[1]</a>
+				}
+				else {
+					@* the local folder uploader "links" to a path, which a page cannot open *@
+					<span class="label-text text-xs truncate">@link.Last()</span>
+				}
+			</div>
+		}
+	}
+</div>

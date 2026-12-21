@@ -1,0 +1,44 @@
+@{
+	RenderFragment Link(string url) =>
+		@<a class="link focusable" href="@url" target="_blank" rel="noopener">@url</a>;
+
+	var libraries = new Dictionary<string, string> {
+		{ "OBS Studio", "https://obsproject.com" },
+		{ "FFmpeg", "https://ffmpeg.org" },
+		{ "Velopack", "https://velopack.io" },
+		{ "SharpHook", "https://github.com/TolikPylypchuk/SharpHook" },
+		{ "htmx", "https://htmx.org" },
+		{ "Tailwind", "https://tailwindcss.com" },
+		{ "daisyUI", "https://daisyui.com" },
+	};
+}
+
+<div class="flex flex-col h-full">
+	<h1 class="label-text font-bold text-lg pt-1" hx-t="settings.about.heading" hx-ext="i18n" />
+	<div class="flex items-center gap-3 py-2">
+		<img class="rounded-full" alt="" src="https://avatars.githubusercontent.com/u/28168454?v=4" width="32" height="32" />
+		<span class="label-text" hx-t="settings.about.desc" hx-ext="i18n" />
+	</div>
+
+	<h2 class="label-text font-bold pt-4 pb-1" hx-t="settings.about.pages" hx-ext="i18n" />
+	<span class="label-text px-1">
+		<span hx-t="settings.about.pages.project" hx-ext="i18n" /> @Link("https://github.com/lulzsun/RePlays")
+	</span>
+
+	<h2 class="label-text font-bold pt-4 pb-1" hx-t="settings.about.team" hx-ext="i18n" />
+	<span class="label-text px-1">lulzsun: @Link("https://github.com/lulzsun")</span>
+	<span class="label-text px-1">
+		<span hx-t="settings.about.team.contributors" hx-ext="i18n" /> @Link("https://github.com/lulzsun/RePlays/graphs/contributors")
+	</span>
+
+	<h2 class="label-text font-bold pt-4 pb-1" hx-t="settings.about.libraries" hx-ext="i18n" />
+	@foreach (var library in libraries) {
+		<span class="label-text px-1">@library.Key: @Link(library.Value)</span>
+	}
+
+	<h2 class="label-text font-bold pt-4 pb-1" hx-t="settings.about.license" hx-ext="i18n" />
+	<div class="px-1 py-1">
+		<button class="btn btn-xs focusable" hx-post="/show/license" hx-swap="none"
+				hx-t="settings.about.license.open" hx-ext="i18n" />
+	</div>
+</div>

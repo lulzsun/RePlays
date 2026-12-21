@@ -1,0 +1,25 @@
+<div class="flex flex-col h-full">
+	<h1 class="label-text font-bold text-lg pt-1" hx-t="settings.help.heading" hx-ext="i18n" />
+	<span class="label-text text-xs pb-2" hx-t="settings.help.desc" hx-ext="i18n" />
+
+	<h2 class="label-text font-bold pt-4" hx-t="settings.help.issue" hx-ext="i18n" />
+	<span class="label-text text-xs pb-1" hx-t="settings.help.issue.hint" hx-ext="i18n" />
+	<div class="px-1 py-1">
+		<a class="btn btn-xs focusable" href="https://github.com/lulzsun/RePlays/issues" target="_blank" rel="noopener"
+		   hx-t="settings.help.issue.open" hx-ext="i18n" />
+	</div>
+
+	<h2 class="label-text font-bold pt-4" hx-t="settings.help.discord" hx-ext="i18n" />
+	<span class="label-text text-xs pb-1" hx-t="settings.help.discord.hint" hx-ext="i18n" />
+	<div class="px-1 py-1">
+		<a class="btn btn-xs focusable" href="https://discordapp.com/invite/Qj2BmZX" target="_blank" rel="noopener"
+		   hx-t="settings.help.discord.open" hx-ext="i18n" />
+	</div>
+
+	<h2 class="label-text font-bold pt-4" hx-t="settings.help.logs" hx-ext="i18n" />
+	<span class="label-text text-xs pb-1" hx-t="settings.help.logs.hint" hx-ext="i18n" />
+	<div class="px-1 py-1">
+		<button class="btn btn-xs focusable" hx-post="/show/logs" hx-swap="none"
+				hx-t="settings.help.logs.open" hx-ext="i18n" />
+	</div>
+</div>

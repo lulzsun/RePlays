@@ -1,14 +1,26 @@
 // This custom extension provides i18next translations using the 'hx-t' attribute
 // Example: <div hx-ext="i18n" hx-t="navbar.sessions"/>
+//
+// 'hx-t-<attribute>' translates an attribute in place of the text, and 'hx-t-vals' holds the
+// values that a translation interpolates, as json
+// Example: <input hx-ext="i18n" hx-t-placeholder="settings.storage.noLimit"/>
+// Example: <div hx-ext="i18n" hx-t="videos.corrupted" hx-t-vals='{"n": 2}'/>
 
 htmx.defineExtension('i18n', {
   onEvent: function (name, evt) {
     const element = evt.target;
-    const translationKey = element.getAttribute('hx-t');
-    const translation = window.$t(translationKey);
-    element.textContent = translation;
+    if (!(element instanceof Element) || window.$t === undefined) return;
+
+    const options = JSON.parse(element.getAttribute('hx-t-vals') || '{}');
+    for (const attribute of [...element.attributes]) {
+      if (attribute.name === 'hx-t') {
+        element.textContent = window.$t(attribute.value, options);
+      } else if (attribute.name.startsWith('hx-t-') && attribute.name !== 'hx-t-vals') {
+        element.setAttribute(attribute.name.slice('hx-t-'.length), window.$t(attribute.value, options));
+      }
+    }
   }
-}); 
+});
 
 // https://github.com/Emtyloc/json-enc-custom/commit/e05877a0d863f61baeba161abfd5df2421199fee
 // slightly modified htmx extension to suit our usecase

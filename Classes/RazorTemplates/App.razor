@@ -1,7 +1,10 @@
 ﻿<div hx-swap-oob="innerHTML:body">
     <div hx-ext="ws" ws-connect="/ws"/>
     <div id="modal-container"/>
-    <div id="update-videos" hx-get="/videos" hx-vals='{"game": "All Games", "sortBy": "Latest"}' hx-trigger="load" />
+    @* the server fills this in with the theme and language to use, now and whenever they change *@
+    <div id="preferences"/>
+    @* fetches the videos; the server replaces it with another like it whenever they have changed *@
+    <div id="update-videos" hx-get="/videos" hx-trigger="load" />
     <div class="flex flex-row h-screen">
         <nav id="sidebar" class="z-[100] flex flex-col h-screen justify-between bg-base-200 w-auto absolute inset-y-0 left-0 transform -translate-x-full lg:relative lg:translate-x-0 transition duration-200 ease-in-out">
             <ul class="menu text-base-content w-48 p-4">

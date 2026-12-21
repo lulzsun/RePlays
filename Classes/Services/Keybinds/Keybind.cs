@@ -26,7 +26,10 @@ namespace RePlays.Classes.Services.Keybinds {
                 }
             }
             else {
+                // rebinding an action should not quietly switch it back on
+                SettingsService.Settings.keybindSettings.TryGetValue(Id, out CustomKeybind existingBind);
                 SettingsService.Settings.keybindSettings[Id] = new CustomKeybind {
+                    disabled = existingBind.disabled,
                     keys = Keys,
                 };
                 SettingsService.SaveSettings();

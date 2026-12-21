@@ -1,21 +1,9 @@
-@using RePlays.Classes.RazorTemplates.SettingsPages
-@using RePlays.Services;
-@using System.Text.Json;
+@using RePlays.Utils;
 
 @{
-    var settings = JsonSerializer.Serialize(SettingsService.Settings);
-    var pageComponents = new Dictionary<string, RenderFragment>
-    {
-        {"General", @<GeneralPage />},
-        {"Capture", @<CapturePage />},
-        {"Editor", @<EditorPage />},
-        {"Detection", @<DetectionPage />},
-        {"Keybinds", @<KeybindsPage />},
-        {"Upload", @<UploadPage />},
-        {"Storage", @<StoragePage />},
-        {"Help", @<HelpPage />},
-        {"About", @<AboutPage />}
-    };
+    // the tabs themselves are listed in WebInterface.settingsPages, which the web server also
+    // renders single tabs from
+    var pages = WebInterface.settingsPages;
 }
 
 <div hx-swap-oob="innerHTML:#settings-page">
@@ -30,7 +18,6 @@
         document.querySelector('#settings-dialog').addEventListener('transitionend', function () {
             if (document.querySelector('#settings-nav').checked == false) {
                 document.querySelector('#settings-dialog').classList.add("hidden");
-                // document.querySelector('#settings-form').requestSubmit();
             }
         });
 
@@ -44,30 +31,33 @@
         <nav id="sett-sidebar" class="flex flex-col h-full shrink-0 justify-between bg-base-100 w-auto overflow-y-auto">
             @* daisyUI's .menu is flex-wrap: wrap, so a tab list taller than the box would spill into a second column *@
             <ul class="menu flex-nowrap bg-base-200 text-base-content min-h-full w-48 p-4">
-                @{foreach (var page in pageComponents.Keys) {
+                @foreach (var tab in pages.Keys) {
                     <li>
                         <button class="btn focusable"
-                                onclick="document.getElementById('@($"sett-{page.ToLower()}-nav")').checked = true;"
-                                hx-t="@($"settings.{page.ToLower()}.title")"
+                                onclick="document.getElementById('@($"sett-{tab}-nav")').checked = true;"
+                                hx-t="@($"settings.{tab}.title")"
                                 hx-ext="i18n" />
                     </li>
-                }}
+                }
             </ul>
         </nav>
         @* the only scroll container: the sidebar is a sibling, so it stays put *@
         <div class="flex-1 min-w-0 min-h-0 overflow-y-auto">
             <div id="settings-form" class="flex flex-col min-h-full px-5" hx-ext='json-enc-custom'>
-                @* Capture has conditional sections, so re-render it server side whenever a setting is saved.
-                   Lives outside #sett-capture-page so the swap does not tear down its own trigger. *@
-                <div id="sett-capture-refresh" hx-get="/settings/capture" hx-swap="none"
-                     hx-trigger="htmx:afterRequest[shouldRefreshSettingsTab(event)] from:#sett-capture-page" />
-                @{foreach (var page in pageComponents.Keys) {
-                    var isActive = page == pageComponents.Keys.First();
-                    <input id="@($"sett-{page.ToLower()}-nav")" type="radio" name="sett-page-tabs" role="tab" class="tab !hidden" checked="@isActive" disabled />
-                    <div id="@($"sett-{page.ToLower()}-page")" role="tabpanel" class="tab-content flex-1 p-2">
-                        @pageComponents[page]
+                @foreach (var tab in pages) {
+                    @* These tabs have sections that depend on their own settings, so re-render them server
+                       side whenever one is saved through the generic route (the dedicated routes already
+                       answer with the tab). Lives outside the tab's panel so the swap does not tear down
+                       its own trigger. *@
+                    @if (tab.Key is "capture" or "editor") {
+                        <div hx-get="@($"/settings/{tab.Key}")" hx-swap="none"
+                             hx-trigger="@($"htmx:afterRequest[shouldRefreshSettingsTab(event)] from:#sett-{tab.Key}-page")" />
+                    }
+                    <input id="@($"sett-{tab.Key}-nav")" type="radio" name="sett-page-tabs" role="tab" class="tab !hidden" checked="@(tab.Key == pages.Keys.First())" disabled />
+                    <div id="@($"sett-{tab.Key}-page")" role="tabpanel" class="tab-content flex-1 p-2">
+                        <DynamicComponent Type="@tab.Value" />
                     </div>
-                }}
+                }
             </div>
         </div>
     </div>

@@ -121,7 +121,7 @@ namespace RePlays.Utils {
                 // velopack installs a downloaded package while RePlays is not running, so the
                 // update only takes effect once the user restarts (see Restart below)
                 Logger.WriteLine($"Update to version {updateInfo.TargetFullRelease.Version} downloaded, it will be installed on the next restart");
-                WebInterface.DisplayModal("New update downloaded! Click Confirm to restart and complete the update.", "Update", "update");
+                WebInterface.DisplayModal("New update downloaded! Click Confirm to restart and complete the update.", "Update", "update", "/restart");
             }
             catch (Exception exception) {
                 Logger.WriteLine("Error: Issue fetching update releases: " + exception.ToString());

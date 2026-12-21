@@ -61,7 +61,7 @@
 		<summary class="btn @smallBtn px-0 relative overflow-hidden focusable focus-ring-source">
 			<select id="@id" name="@name" hx-get="@hx_get" hx-post="@hx_post" hx-put="@put" hx-vals="@hx_vals" hx-trigger="change" hx-swap="none"
 					class="absolute inset-0 h-full w-full opacity-0 appearance-none bg-inherit px-4 lg:hidden focus-ring-source"
-					oninput="const dummyEl = this.nextElementSibling;dummyEl.innerText = this.options[this.selectedIndex].innerText;">
+					oninput="dropdownLabelPicked(this.nextElementSibling, this.options[this.selectedIndex]);">
 				<option value="@value" selected disabled hidden />
 				@foreach (var item in items) {
 					<option value="@item.value" hx-t="@item.i18nKey" hx-ext="@(item.i18nKey == null ? null : "i18n")">@item.text</option>
@@ -90,6 +90,7 @@
 </div>
 @if(hint != null) {
 	<label class="px-1 pb-1 -mt-4" style="z-index: -1;">
-		<span class="label-text text-xs" hx-t="@hint" hx-ext="i18n" />
+		@* pre-line: some hints are short lists, one entry to a line *@
+		<span class="label-text text-xs whitespace-pre-line" hx-t="@hint" hx-ext="i18n" />
 	</label>
 }
