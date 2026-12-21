@@ -161,12 +161,17 @@
     "upload.public": "Öffentlich"
   },
   "player": {
+    "playPause": "Wiedergabe / Pause",
     "rewind": "5 Sekunden zurückspulen",
     "speed": "Wiedergabegeschwindigkeit",
     "volume": "Lautstärke",
     "clip": "Ausschnitt",
     "clips.save": "Ausschnitt speichern",
+    "clips.start": "Clip hier beginnen",
+    "clips.end": "Clip hier beenden",
+    "clips.remove": "Clip entfernen",
     "bookmark": "Lesezeichen",
+    "bookmarks.remove": "Lesezeichen entfernen",
     "upload": "Hochladen",
     "zoom.out": "Verkleinern",
     "zoom.in": "Vergrößern",
@@ -176,6 +181,7 @@
     "filter": "Filter",
     "select": "Auswählen",
     "options": "Optionen",
+    "jump": "Springen",
     "back": "Zurück",
     "ok": "OK"
   },

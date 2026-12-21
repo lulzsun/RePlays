@@ -28,6 +28,12 @@
     };
 }
 
+@{
+    // an entry of a sheet, which is what the keyboard and a pad get in place of the control bar
+    var entry = "flex w-full items-center justify-between gap-4 px-4 py-3 text-left border-b border-base-content/20 focusable";
+    var withClips = "hidden group-data-[clips]:block";
+}
+
 @if (video == null) {
     <script src="/static/js/video_editor.js"></script>
     <script>
@@ -37,7 +43,8 @@
         });
     </script>
 
-    @* data-playing / data-playing-clips follow the video, and the buttons below pick their icon by them.
+    @* data-playing / data-playing-clips follow the video, and the buttons below pick their icon by them;
+       data-clips says that the timeline has clips on it, for what is only of use then.
        A control that the mouse clicked gives the keyboard back, so that space and the arrows keep
        meaning play and seek; the menus and the slider are left alone, as they are still in use. *@
     <div id="playerElement" class="group h-full flex flex-col"
@@ -121,7 +128,7 @@
             </div>
 
             @* only there while the timeline has clips on it *@
-            <div id="clipControlsElement" class="join hidden">
+            <div class="join hidden group-data-[clips]:inline-flex">
                 <button class="btn btn-sm join-item focusable" onclick="playClips();" hx-t-title="player.clips.play" hx-ext="i18n">
                     <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="group-data-[playing-clips]:hidden" viewBox="0 0 16 16">
                         <path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14zm0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16z" />
@@ -174,6 +181,45 @@
         <ul id="contextMenuElement" class="menu hidden fixed z-50 w-max p-2 shadow bg-base-200 rounded-box">
             <li><button onclick="deleteContextTarget();" hx-t="player.delete" hx-ext="i18n" /></li>
         </ul>
+
+        @* What OK opens without a cursor (see playerControl): the editing that the mouse does on the
+           control bar and the timeline. Where the mouse points at a clip or a bookmark, these act
+           on the one that the video is at. A click anywhere shuts the sheet, on an entry too. *@
+        <dialog id="playerOptionsElement" class="modal modal-bottom" onclick="this.close();">
+            <div class="modal-box flex flex-col rounded-none px-6 pt-0 pb-6">
+                <h3 class="shrink-0 py-4 text-lg border-b border-base-content/20 truncate" />
+                <ul class="w-full max-w-xl mx-auto mt-3 p-1">
+                    <li><button type="button" class="@entry" onclick="this.closest('dialog').close(); showSheet(document.getElementById('playerSpeedElement'));" hx-t="player.speed" hx-ext="i18n" /></li>
+                    @* the server's, as it depends on the video: starting a clip, or uploading one *@
+                    <li id="videoOptionsElement" />
+                    <li class="@withClips"><button type="button" class="@entry" onclick="endClip();" hx-t="player.clips.end" hx-ext="i18n" /></li>
+                    <li class="@withClips"><button type="button" class="@entry" onclick="deleteContextTarget(currentMark('.clip'));" hx-t="player.clips.remove" hx-ext="i18n" /></li>
+                    <li class="@withClips"><button type="button" class="@entry" onclick="playClips();" hx-t="player.clips.play" hx-ext="i18n" /></li>
+                    <li class="@withClips">
+                        <button type="button" class="@entry" hx-post="/videos/clips" hx-swap="none"
+                                hx-vals="js:{video: videoPath, clipSegments: JSON.stringify(getClipSegments())}"
+                                hx-t="player.clips.save" hx-ext="i18n" />
+                    </li>
+                    <li class="hidden group-has-[.bookmark]:block"><button type="button" class="@entry" onclick="deleteContextTarget(currentMark('.bookmark'));" hx-t="player.bookmarks.remove" hx-ext="i18n" /></li>
+                </ul>
+            </div>
+        </dialog>
+
+        @* the speed menu's entries as a sheet, the ticked one being the speed in use *@
+        <dialog id="playerSpeedElement" class="modal modal-bottom" onclick="this.close();">
+            <div class="modal-box flex flex-col max-h-[70vh] rounded-none px-6 pt-0 pb-6">
+                <h3 class="shrink-0 py-4 text-lg border-b border-base-content/20" hx-t="player.speed" hx-ext="i18n" />
+                <ul class="w-full max-w-xl mx-auto mt-3 p-1 overflow-y-auto">
+                    @foreach (var rate in playbackRates) {
+                        <li>
+                            <button type="button" value="@rate.ToString(CultureInfo.InvariantCulture)" aria-checked="@(rate == 1 ? "true" : "false")"
+                                    class="@entry after:content-['✓'] after:invisible aria-checked:text-[oklch(var(--p))] aria-checked:after:visible"
+                                    onclick="setPlaybackRate(this);">@FormatPlaybackRate(rate)</button>
+                        </li>
+                    }
+                </ul>
+            </div>
+        </dialog>
     </div>
 }
 else {
@@ -220,6 +266,17 @@ else {
             </button>
         }
     </span>
+
+    <li id="videoOptionsElement" hx-swap-oob="innerHTML">
+        @if (isClip) {
+            <button type="button" class="@entry" hx-get="/videos/upload" hx-swap="none"
+                    hx-vals="@JsonSerializer.Serialize(new { video })"
+                    hx-t="player.upload" hx-ext="i18n" />
+        }
+        else {
+            <button type="button" class="@entry" onclick="addClip();" hx-t="player.clips.start" hx-ext="i18n" />
+        }
+    </li>
     <script>
         if (window.$sn !== undefined) $sn.makeFocusable();
     </script>

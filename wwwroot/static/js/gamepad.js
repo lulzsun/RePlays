@@ -59,34 +59,40 @@ const Gamepad = {
     setInputMode('pad');
   },
 
+  // A direction moves the focus, except in the player, which has nothing to move it between and
+  // seeks or turns the volume instead (see playerControl in video_editor.js).
+  move: function (direction) {
+    if (!playerControl(direction)) SpatialNavigation.move(direction);
+  },
+
   buttonPressed: function (buttonIndex) {
     if (this.buttons[buttonIndex] === true) {
       switch (buttonIndex) {
         case 12:
           this.heldDirection.up++;
           if (this.heldDirection.up > 15) {
-            SpatialNavigation.move('up');
+            this.move('up');
             this.heldDirection.up -= 2;
           }
           break;
         case 13:
           this.heldDirection.down++;
           if (this.heldDirection.down > 15) {
-            SpatialNavigation.move('down');
+            this.move('down');
             this.heldDirection.down -= 2;
           }
           break;
         case 14:
           this.heldDirection.left++;
           if (this.heldDirection.left > 15) {
-            SpatialNavigation.move('left');
+            this.move('left');
             this.heldDirection.left -= 2;
           }
           break;
         case 15:
           this.heldDirection.right++;
           if (this.heldDirection.right > 15) {
-            SpatialNavigation.move('right');
+            this.move('right');
             this.heldDirection.right -= 2;
           }
           break;  
@@ -95,7 +101,12 @@ const Gamepad = {
     }
     this.buttons[buttonIndex] = true;
     this.noteInput();
-    if (!document.hasFocus() || document.activeElement === document.body) SpatialNavigation.focus();
+
+    // The player has the pad to itself while it is up: Y, X, the shoulders and the triggers are
+    // its own, and A opens its options. Only B and the directions go on from here.
+    const inPlayer = playerControl({ 0: 'options', 2: 'bookmark', 3: 'play', 4: 'previous', 5: 'next', 6: 'frameBack', 7: 'frameForward' }[buttonIndex]);
+    if (inPlayer && buttonIndex !== 1 && buttonIndex < 12) return;
+    if (!inPlayer && (!document.hasFocus() || document.activeElement === document.body)) SpatialNavigation.focus();
 
     switch (buttonIndex) {
       case 0:
@@ -116,19 +127,19 @@ const Gamepad = {
         break;
       case 12:
         console.log(`Button DPAD UP pressed`);
-        SpatialNavigation.move('up');
+        this.move('up');
         break;
       case 13:
         console.log(`Button DPAD DOWN pressed`);
-        SpatialNavigation.move('down');
+        this.move('down');
         break;
       case 14:
         console.log(`Button DPAD LEFT pressed`);
-        SpatialNavigation.move('left');
+        this.move('left');
         break;
       case 15:
         console.log(`Button DPAD RIGHT pressed`);
-        SpatialNavigation.move('right');
+        this.move('right');
         break;
       default:
         console.log(`Button ${buttonIndex} pressed`);
@@ -170,15 +181,15 @@ const Gamepad = {
       case 0:
         if (!isDeadzone) {
           console.log(`Left stick X-axis: ${value}`);
-          if (value <= -0.5) SpatialNavigation.move('left');
-          if (value >= 0.5) SpatialNavigation.move('right');
+          if (value <= -0.5) this.move('left');
+          if (value >= 0.5) this.move('right');
         }
         break;
       case 1:
         if (!isDeadzone) {
           console.log(`Left stick Y-axis: ${value}`);
-          if (value <= -0.5) SpatialNavigation.move('up');
-          if (value >= 0.5) SpatialNavigation.move('down');
+          if (value <= -0.5) this.move('up');
+          if (value >= 0.5) this.move('down');
         }
         break;
       case 2:

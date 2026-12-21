@@ -91,12 +91,35 @@
                 <span data-input="pad" class="@padButton">+</span>
                 <span hx-t="controls.options" hx-ext="i18n" />
             </span>
+            @* these are the player's, which is worked by buttons alone, OK being its options *@
+            <span class="player items-center gap-2">
+                <kbd data-input="keys" class="kbd kbd-sm">PgUp</kbd>
+                <kbd data-input="keys" class="kbd kbd-sm">PgDn</kbd>
+                <span data-input="pad" class="@padButton">L</span>
+                <span data-input="pad" class="@padButton">R</span>
+                <span hx-t="controls.jump" hx-ext="i18n" />
+            </span>
+            <span class="player items-center gap-2">
+                <kbd data-input="keys" class="kbd kbd-sm">B</kbd>
+                <span data-input="pad" class="@padButton">X</span>
+                <span hx-t="player.bookmark" hx-ext="i18n" />
+            </span>
+            <span class="player items-center gap-2">
+                <kbd data-input="keys" class="kbd kbd-sm">Space</kbd>
+                <span data-input="pad" class="@padButton">Y</span>
+                <span hx-t="player.playPause" hx-ext="i18n" />
+            </span>
             <span class="back items-center gap-2">
                 <kbd data-input="keys" class="kbd kbd-sm">Esc</kbd>
                 <span data-input="pad" class="@padButton">B</span>
                 <span hx-t="controls.back" hx-ext="i18n" />
             </span>
-            <span class="flex items-center gap-2">
+            <span class="player items-center gap-2">
+                <kbd data-input="keys" class="kbd kbd-sm">Enter</kbd>
+                <span data-input="pad" class="@padButton">A</span>
+                <span hx-t="controls.options" hx-ext="i18n" />
+            </span>
+            <span class="ok flex items-center gap-2">
                 <kbd data-input="keys" class="kbd kbd-sm">Enter</kbd>
                 <span data-input="pad" class="@padButton">A</span>
                 <span hx-t="controls.ok" hx-ext="i18n" />

@@ -161,12 +161,17 @@
     "upload.public": "Public"
   },
   "player": {
+    "playPause": "Lecture / Pause",
     "rewind": "Reculer de 5 Secondes",
     "speed": "Vitesse de Lecture",
     "volume": "Volume",
     "clip": "Clip",
     "clips.save": "Enregistrer le Clip",
+    "clips.start": "Commencer le clip ici",
+    "clips.end": "Terminer le clip ici",
+    "clips.remove": "Retirer le clip",
     "bookmark": "Marque-Pages",
+    "bookmarks.remove": "Retirer le signet",
     "upload": "Upload",
     "zoom.out": "Zoom Arrière",
     "zoom.in": "Zoom Avant",
@@ -176,6 +181,7 @@
     "filter": "Filtrer",
     "select": "Sélectionner",
     "options": "Options",
+    "jump": "Sauter",
     "back": "Retour",
     "ok": "OK"
   },

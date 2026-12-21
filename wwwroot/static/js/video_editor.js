@@ -64,8 +64,12 @@ const cleanUp = function () {
   document.removeEventListener('mouseup', handleOnMouseUp);
   document.removeEventListener('contextmenu', handleOnContextMenu);
 
-  // someone getting around without a cursor carries on from the video they had opened
+  // someone getting around without a cursor carries on from the video they had opened, or from
+  // its list when that has been rendered again since (which saving a clip does)
   if (opener !== null && opener.isConnected) opener.focus();
+  else if (document.documentElement.dataset.input !== 'pointer') {
+    $sn.focus(document.querySelector('[name=page-tabs]:checked').id.replace('-nav', 'List'));
+  }
   opener = null;
 
   // without a source the player lets go of the file, so that it can be deleted or compressed
@@ -77,7 +81,8 @@ const cleanUp = function () {
   getClips().forEach(clip => clip.remove());
   document.getElementById('bookmarksElement').replaceChildren();
   document.getElementById('videoActionsElement').replaceChildren();
-  document.getElementById('clipControlsElement').classList.add('hidden');
+  document.getElementById('videoOptionsElement').replaceChildren();
+  delete playerElement.dataset.clips;
   contextMenuElement.classList.add('hidden');
 
   videoPath = '';
@@ -120,9 +125,18 @@ const mouseSeek = function (e) {
   seekBarElement.style.left = `${position - 3}px`;
 }
 
+// Takes an entry of the speed menu or of the speed sheet, which are the same list twice.
 const setPlaybackRate = function (button) {
   videoElement.playbackRate = button.value;
   document.getElementById('playbackRateElement').textContent = button.textContent;
+  // the sheet ticks the speed in use
+  for (const entry of document.querySelectorAll('#playerSpeedElement button')) entry.ariaChecked = entry.value === button.value;
+}
+
+// Opens one of the player's sheets, on the entry that is in use when the sheet ticks one.
+const showSheet = function (sheet) {
+  sheet.showModal();
+  (sheet.querySelector('[aria-checked=true]') ?? sheet.querySelector('button')).focus();
 }
 
 const zoom = function (direction) {
@@ -170,8 +184,26 @@ const clipsChanged = function () {
   else delete stored[videoPath];
   localStorage.setItem('clips', JSON.stringify(stored));
 
-  document.getElementById('clipControlsElement').classList.toggle('hidden', clips.length === 0);
+  // what is only of use with a clip on the timeline shows itself by this
+  playerElement.toggleAttribute('data-clips', clips.length > 0);
   document.getElementById('clipsLabelElement').textContent = clips.length;
+}
+
+// What the options sheet acts on without a cursor to point with: of the clips or of the bookmarks,
+// the last one that the video has got to, or the first one while it is still ahead of them all.
+const currentMark = function (selector) {
+  const position = ((videoElement.currentTime + 0.05) / videoElement.duration) * 100;
+  const marks = [...seekWindowElement.querySelectorAll(selector)].sort((a, b) => parseFloat(a.style.left) - parseFloat(b.style.left));
+  return marks.findLast(mark => parseFloat(mark.style.left) <= position) ?? marks[0];
+}
+
+// Ends the current clip where the video is, which is how a clip gets its length without a mouse.
+const endClip = function () {
+  const clip = currentMark('.clip');
+  const end = (videoElement.currentTime / videoElement.duration) * 100;
+  if (clip === undefined || end <= parseFloat(clip.style.left)) return;
+  clip.style.width = `${end - parseFloat(clip.style.left)}%`;
+  clipsChanged();
 }
 
 const playClips = function () {
@@ -188,46 +220,102 @@ const stopClips = function () {
   delete playerElement.dataset.playingClips;
 }
 
-const deleteContextTarget = function () {
+// Deletes what the context menu was opened on, or what the options sheet hands over instead.
+const deleteContextTarget = function (target = contextTarget) {
   contextMenuElement.classList.add('hidden');
-  if (contextTarget === null) return;
+  if (target == null) return;
 
-  if (contextTarget.classList.contains('bookmark')) {
+  if (target.classList.contains('bookmark')) {
     // a bookmark is the video's, so the server removes it and answers with the ones left
-    htmx.trigger(contextTarget, 'delete');
+    htmx.trigger(target, 'delete');
   } else {
-    contextTarget.remove();
+    target.remove();
     clipsChanged();
   }
   contextTarget = null;
 }
 
+// The keyboard and a pad work the player the way a console's album plays a video: nothing in it
+// is a stop for the focus, and every key or button does one thing, which the footer names (see
+// handleOnKeyDown for the keys and gamepad.js for the buttons). Says whether the player was the
+// one to ask, whatever was asked of it: it is not while a modal, the settings or one of its own
+// menus is up, as those have their own use for the same keys.
+const playerControl = function (action) {
+  const focused = document.activeElement;
+  if (videoPath === '' || document.querySelector('dialog[open], #settings-nav:checked, #playerElement details[open]') !== null) return false;
+  if (focused !== document.body && !playerElement.contains(focused)) return false;
+  // a control that the mouse left the focus on would have the next key to itself
+  if (focused !== document.body) focused.blur();
+
+  const time = videoElement.currentTime, duration = videoElement.duration || 0;
+  const direction = ['right', 'up', 'next', 'faster', 'frameForward'].includes(action) ? 1 : -1;
+
+  switch (action) {
+    case 'play':
+      videoElement.paused ? videoElement.play() : videoElement.pause();
+      break;
+    case 'left':
+    case 'right':
+      videoElement.currentTime += 5 * direction;
+      break;
+    case 'up':
+    case 'down': {
+      const volume = playerElement.querySelector('input[type=range]');
+      volume.value = Number(volume.value) + 10 * direction;
+      volume.oninput();
+      break;
+    }
+    case 'previous':
+    case 'next': {
+      // The bookmarks and the clips are what there is to step between. Going back skips a mark
+      // that playing has only just left, or it would never get past that one.
+      const marks = [...seekWindowElement.querySelectorAll('.bookmark, .clip')]
+        .map(mark => (parseFloat(mark.style.left) / 100) * duration).sort((a, b) => a - b);
+      const mark = direction > 0 ? marks.find(mark => mark > time + 0.05) : marks.findLast(mark => mark < time - 1) ?? 0;
+      if (mark !== undefined) videoElement.currentTime = mark;
+      break;
+    }
+    case 'slower':
+    case 'faster': {
+      const rates = [...document.querySelectorAll('#playbackRateElement + ul button')];
+      const rate = rates[rates.findIndex(rate => rate.value == videoElement.playbackRate) + direction];
+      if (rate !== undefined) setPlaybackRate(rate);
+      break;
+    }
+    case 'frameBack':
+    case 'frameForward': {
+      const fps = parseFloat(document.getElementById('bookmarksElement').dataset.fps);
+      if (!fps) break;
+      videoElement.pause();
+      videoElement.currentTime += direction / fps;
+      break;
+    }
+    case 'bookmark':
+      playerElement.querySelector('[hx-post="/videos/bookmarks"]').click();
+      break;
+    case 'options': {
+      const sheet = document.getElementById('playerOptionsElement');
+      sheet.querySelector('h3').textContent = videoPath;
+      showSheet(sheet);
+      break;
+    }
+  }
+  return true;
+}
+
 const handleOnKeyDown = function (e) {
-  // These are for when nothing has the keyboard. A focused control, a modal and the settings all
-  // have their own use for the same keys.
-  if (document.activeElement !== document.body) return;
-  if (document.querySelector('dialog[open], #settings-nav:checked') !== null) return;
+  // Enter held a moment too long is still the press that opened the video
+  if (e.repeat && e.key === 'Enter') return;
 
-  // e.code is used so shift + , / . still matches (e.key would be < / > on most layouts)
-  const step = e.code === 'Comma' ? -1 : e.code === 'Period' ? 1 : 0;
-
-  if (e.key === ' ') videoElement.paused ? videoElement.play() : videoElement.pause();
-  else if (e.key === 'ArrowLeft') videoElement.currentTime -= 5;
-  else if (e.key === 'ArrowRight') videoElement.currentTime += 5;
-  else if (step !== 0 && e.shiftKey) {
-    // shift + , / . steps to the previous / next playback speed
-    const rates = [...document.querySelectorAll('#playbackRateElement + ul button')];
-    const rate = rates[rates.findIndex(rate => rate.value == videoElement.playbackRate) + step];
-    if (rate !== undefined) setPlaybackRate(rate);
-  }
-  else if (step !== 0) {
-    // , / . steps a single frame back / forward
-    const fps = parseFloat(document.getElementById('bookmarksElement').dataset.fps);
-    if (!fps) return;
-    videoElement.pause();
-    videoElement.currentTime += step / fps;
-  }
-  else return;
+  // e.code is used so shift + , / . still matches (e.key would be < / > on most layouts): without
+  // shift they step a single frame, and with it to the previous / next playback speed
+  const step = { Comma: ['frameBack', 'slower'], Period: ['frameForward', 'faster'] }[e.code];
+  const action = step !== undefined ? step[+e.shiftKey] : {
+    ' ': 'play', Enter: 'options', b: 'bookmark', B: 'bookmark',
+    ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down',
+    PageUp: 'previous', PageDown: 'next'
+  }[e.key];
+  if (action === undefined || !playerControl(action)) return;
 
   // the key is spent: it must not scroll the page or move the focus as well
   e.preventDefault();

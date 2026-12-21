@@ -76,7 +76,8 @@ html[data-input=pad] #controls [data-input=keys] {
 
 /* Back is only offered while there is something to leave: the same things goBack() looks for */
 #controls .back,
-#controls .album {
+#controls .album,
+#controls .player {
     display: none;
 }
 
@@ -87,6 +88,18 @@ body:has(dialog[open], details.dropdown[open], #settings-nav:checked, #player-na
 /* a video card has buttons of its own, which are offered while one has the focus (index.js says when) */
 html[data-on-video] #controls .album {
     display: flex;
+}
+
+/*
+    The player is worked by buttons of its own, and OK opens its options instead: for as long as
+    playerControl() in video_editor.js would take them, which is these same conditions.
+*/
+body:has(#player-nav:checked):not(:has(dialog[open], #settings-nav:checked, #playerElement details[open])) #controls .player {
+    display: flex;
+}
+
+body:has(#player-nav:checked):not(:has(dialog[open], #settings-nav:checked, #playerElement details[open])) #controls .ok {
+    display: none;
 }
 
 /*
