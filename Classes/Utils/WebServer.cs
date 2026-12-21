@@ -15,6 +15,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Net.WebSockets;
 using System.Text;
 using System.Threading;
@@ -46,6 +47,15 @@ namespace RePlays.Classes.Utils {
                 .Order()];
         }
 
+        // Hosts a browser may address this server by: localhost, this machine's name, or a plain
+        // ip address. A name can be rebound to this machine by whoever owns it, an address cannot.
+        static bool IsAllowedHost(string host) {
+            if (string.IsNullOrEmpty(host)) return false;
+            if (host.Equals("localhost", StringComparison.OrdinalIgnoreCase)) return true;
+            if (host.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase)) return true;
+            return IPAddress.TryParse(host.Trim('[', ']'), out _);
+        }
+
         public static void Start() {
             if (isRunning) {
                 return;
@@ -63,6 +73,16 @@ namespace RePlays.Classes.Utils {
                     services.AddRouting();
                 })
                 .Configure(app => {
+                    // Another site can point its own name at 127.0.0.1 (dns rebinding) and would then
+                    // pass as same-origin, but its requests still carry that name in the Host header.
+                    app.Use(async (context, next) => {
+                        if (!IsAllowedHost(context.Request.Host.Host)) {
+                            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                            return;
+                        }
+                        await next();
+                    });
+
                     // Serve videos
                     app.UseStaticFiles(new StaticFileOptions {
                         ServeUnknownFileTypes = true,
