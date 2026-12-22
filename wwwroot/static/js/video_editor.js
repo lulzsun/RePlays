@@ -82,6 +82,7 @@ const cleanUp = function () {
   // the timeline goes back to being nobody's; the clips stay in localStorage for the next time
   getClips().forEach(clip => clip.remove());
   document.getElementById('bookmarksElement').replaceChildren();
+  document.getElementById('waveformElement').replaceChildren();
   document.getElementById('videoActionsElement').replaceChildren();
   document.getElementById('videoOptionsElement').replaceChildren();
   delete playerElement.dataset.clips;

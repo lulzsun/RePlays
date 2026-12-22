@@ -353,17 +353,31 @@ namespace RePlays.Classes.Utils {
 
                         // The parts of the player that come from the video rather than from the
                         // browser: its bookmarks, and what can be done with it
-                        async Task RenderPlayer(HttpContext context, string video) {
+                        async Task RenderPlayer(HttpContext context, string video, bool opened = false) {
                             video = (video ?? "").Replace('\\', '/').TrimStart('/');
                             if (ResolveVideo(video) == null) {
                                 context.Response.StatusCode = StatusCodes.Status404NotFound;
                                 return;
                             }
-                            var parameters = new Dictionary<string, object?> { [nameof(video)] = video };
+                            var parameters = new Dictionary<string, object?> { [nameof(video)] = video, [nameof(opened)] = opened };
                             await Respond(context, HtmlRendererFactory.RenderHtmlAsync<PlayerPage>(ParameterView.FromDictionary(parameters)).Result);
                         }
 
-                        routes.MapGet("videos/player", context => RenderPlayer(context, context.Request.Query["video"]));
+                        routes.MapGet("videos/player", context => RenderPlayer(context, context.Request.Query["video"], true));
+
+                        // The loudness of a video along its length, as a shape that stretches over the
+                        // seek bar. The answer to a video's first request waits on ffmpeg.
+                        routes.MapGet("videos/waveform", async context => {
+                            var filePath = ResolveVideo(context.Request.Query["video"]);
+                            var levels = filePath == null ? null : await Task.Run(() => Functions.GetOrCreateWaveform(filePath));
+                            if (levels == null || levels.Length == 0) {
+                                await Respond(context, "");
+                                return;
+                            }
+                            var path = new StringBuilder("M0 255");
+                            for (int i = 0; i < levels.Length; i++) path.Append($"V{255 - levels[i]}H{i + 1}");
+                            await Respond(context, $"<svg width=\"100%\" height=\"100%\" viewBox=\"0 0 {levels.Length} 255\" preserveAspectRatio=\"none\" fill=\"currentColor\"><path d=\"{path}V255Z\" /></svg>");
+                        });
 
                         routes.MapPost("videos/bookmarks", async context => {
                             var form = await context.Request.ReadFormAsync();

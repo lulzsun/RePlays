@@ -253,6 +253,9 @@ namespace RePlays.Services {
                 }
                 IntegrationService.Shutdown();
                 BookmarkService.SaveBookmarks(currentSession.VideoSavePath);
+                // made now, so that it is there by the time the video is watched
+                var stoppedVideo = currentSession.VideoSavePath;
+                _ = Task.Run(() => Functions.GetOrCreateWaveform(stoppedVideo));
                 WebInterface.UpdateVideos();
                 StorageService.ManageStorage();
             }

@@ -573,6 +573,59 @@ namespace RePlays.Utils {
             return thumbnailPath;
         }
 
+        private static readonly object _waveformLock = new();
+
+        /// <summary>
+        ///  How loud the video is along its length: a byte for each fifth of a second, on a square
+        ///  root scale so that the quiet parts still show. Kept beside the thumbnail, as ffmpeg has
+        ///  to go through all of the audio for it.
+        /// </summary>
+        public static byte[] GetOrCreateWaveform(string videoPath) {
+            string thumbsDir = Path.Combine(Path.GetDirectoryName(videoPath), ".thumbs/");
+            string waveformPath = Path.Combine(thumbsDir, Path.GetFileNameWithoutExtension(videoPath) + ".waveform");
+            // one at a time, as each has the disk seeking through a whole video
+            lock (_waveformLock) {
+                try {
+                    if (File.Exists(waveformPath)) return File.ReadAllBytes(waveformPath);
+                    if (!File.Exists(videoPath) || IsBeingRecorded(videoPath)) return null;
+
+                    const int sampleRate = 8000;
+                    var process = new Process {
+                        StartInfo = new ProcessStartInfo {
+                            CreateNoWindow = true,
+                            RedirectStandardOutput = true,
+                            UseShellExecute = false,
+                            FileName = Path.Join(GetFFmpegFolder(), "ffmpeg"),
+                            // the first audio track is the mix of all the others
+                            Arguments = $"-v error -nostdin -i \"{videoPath}\" -map 0:a:0 -ac 1 -ar {sampleRate} -f s16le -",
+                        }
+                    };
+                    process.Start();
+
+                    var levels = new List<byte>();
+                    var samples = new byte[sampleRate / 5 * 2];
+                    int read;
+                    while ((read = process.StandardOutput.BaseStream.ReadAtLeast(samples, samples.Length, false)) > 0) {
+                        int peak = 0;
+                        for (int i = 0; i + 1 < read; i += 2) peak = Math.Max(peak, Math.Abs((int)BitConverter.ToInt16(samples, i)));
+                        levels.Add((byte)Math.Round(Math.Sqrt(Math.Min(peak / 32768.0, 1)) * 255));
+                    }
+                    process.WaitForExit();
+                    process.Close();
+
+                    // a video without sound gets an empty one, so that it is not gone through again
+                    if (!Directory.Exists(thumbsDir)) Directory.CreateDirectory(thumbsDir);
+                    File.WriteAllBytes(waveformPath, levels.ToArray());
+                    Logger.WriteLine($"Created new waveform: {waveformPath}");
+                    return levels.ToArray();
+                }
+                catch (Exception ex) {
+                    Logger.WriteLine($"Failed to create waveform {waveformPath}, details: {ex.Message}");
+                    return null;
+                }
+            }
+        }
+
         private static readonly object _metafileLock = new();
 
         public static VideoMetadata GetMetadata(string videoPath) {
@@ -651,7 +704,7 @@ namespace RePlays.Utils {
 
         public static void DeleteVideo(string filePath) {
             var metaPath = Path.Join(Path.GetDirectoryName(filePath), ".thumbs/");
-            string[] metaFileExtensions = new string[] { ".png", ".jpg", ".webp", ".metadata" };
+            string[] metaFileExtensions = new string[] { ".png", ".jpg", ".webp", ".metadata", ".waveform" };
             IEnumerable<string> metaFilesToDelete = metaFileExtensions.SelectMany(ext => Directory.GetFiles(metaPath, Path.GetFileNameWithoutExtension(filePath) + ext));
 
             Logger.WriteLine($"Deleting file: {filePath}");
@@ -814,10 +867,10 @@ namespace RePlays.Utils {
             }
         }
 
-        // deletes thumbnails and metadata in .thumbs folders whose video no longer exists
+        // deletes thumbnails, metadata and waveforms in .thumbs folders whose video no longer exists
         public static void PurgeOrphanedThumbs() {
             try {
-                string[] thumbsExtensions = [".jpg", ".webp", ".png", ".metadata"];
+                string[] thumbsExtensions = [".jpg", ".webp", ".png", ".metadata", ".waveform"];
                 HashSet<string> videos = new(pathComparer);
                 List<FileInfo> thumbsFiles = [];
                 foreach (FileInfo file in new DirectoryInfo(GetPlaysFolder()).EnumerateFiles("*.*", SearchOption.AllDirectories)) {

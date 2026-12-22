@@ -13,6 +13,10 @@
     [Parameter]
     public string video { get; set; }
 
+    /// <summary> Whether the video was just opened, which is when its waveform is asked for. </summary>
+    [Parameter]
+    public bool opened { get; set; }
+
     // Chromium refuses rates below 0.0625x, so that is what the ".05x" option really plays at
     static readonly double[] playbackRates = [0.0625, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 4];
 
@@ -114,6 +118,7 @@
                 <div id="seekWindowElement"
                      style="height: 45px;"
                      class="inline-block mx-1.5 relative bg-base-content/20">
+                    <div id="waveformElement" class="absolute inset-0 pointer-events-none text-base-content/30" />
                     <div id="seekBarElement"
                          style="width: 6px; left: -3px;"
                          class='z-30 absolute bg-red-500 rounded-lg h-full cursor-ew-resize' />
@@ -288,6 +293,13 @@ else {
             }
         }
     </div>
+
+    @* asked for apart from the rest: it is large, never changes, and the first time it takes a while to make *@
+    @if (opened) {
+        <div id="waveformElement" hx-swap-oob="innerHTML">
+            <div hx-get="/videos/waveform" hx-vals="@JsonSerializer.Serialize(new { video })" hx-trigger="load" hx-swap="outerHTML" />
+        </div>
+    }
 
     <span id="videoActionsElement" hx-swap-oob="innerHTML">
         @if (isClip) {
