@@ -295,6 +295,12 @@ body:has(#settings-nav:checked) #sidebar [data-page=settings] {
     box-shadow: var(--mark);
 }
 
+/* daisyUI's .tab-content has a transparent border (--tab-border), which shows around the video's black */
+#player-page {
+    margin-top: 0;
+    border-width: 0;
+}
+
 /* The player does without the bar across the top, and with a pad, or in Steam's Game Mode, without the rail too. */
 body:has(#player-nav:checked) #top-bar,
 html:is([data-decky], [data-input=pad]) body:has(#player-nav:checked) #sidebar {
