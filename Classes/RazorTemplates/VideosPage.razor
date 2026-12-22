@@ -17,7 +17,12 @@
 
 	// Sessions and clips are the same page twice over, each with its own list of videos
 	RenderFragment Page(string type, List<Video> videos, long size) =>
-		@<div hx-swap-oob="@($"innerHTML:#{type}-page")">
+		@<text>
+		@* its filters are not in the page but in the bar across the top (see #top-bar in App.razor) *@
+		<div hx-swap-oob="@($"innerHTML:#{type}SortControls")">
+			<VideoSortControls type="@type" games="@videoList.games" size="@size" game="@game" sortBy="@sortBy" />
+		</div>
+		<div hx-swap-oob="@($"innerHTML:#{type}-page")">
 			<script>
 				// this page is rendered again whenever the videos change, and a section can only be added once
 				$sn.remove('@(type)SortControls');
@@ -43,9 +48,6 @@
 					&& document.getElementById('@(type)-nav').checked) $sn.focus('@(type)List');
 			</script>
 			<div class="flex flex-col h-full">
-				<header class="py-3 sm:py-5 bg-base-300">
-					<VideoSortControls type="@type" games="@videoList.games" size="@size" game="@game" sortBy="@sortBy" />
-				</header>
 				<main class="flex-1 overflow-y-auto p-3 sm:p-5 scroll-smooth">
 					@{ var corrupted = videos.Where(videoList.corrupted.Contains).ToList(); }
 					@if (corrupted.Count > 0) {
@@ -65,7 +67,8 @@
 					</div>
 				</main>
 			</div>
-		</div>;
+		</div>
+		</text>;
 }
 
 @Page("sessions", videoList.sessions, videoList.sessionsSize)

@@ -154,8 +154,41 @@ html:not([data-input=pointer]) .modal::backdrop {
     display: none;
 }
 
-[role=tabpanel]:has(input[name=video]:checked) .video-selection {
+body:has(#sessionsList input[name=video]:checked) #sessionsSortControls .video-selection,
+body:has(#clipsList input[name=video]:checked) #clipsSortControls .video-selection {
     display: flex;
+}
+
+/*
+    The bar across the top (see App.razor) is only there while it has something to show: a
+    notification, or the filters of the page of videos that is up. Those are laid out by the bar
+    itself, either side of the notifications, so their own box stands aside.
+*/
+#top-bar,
+#toast-container,
+#sessionsSortControls,
+#clipsSortControls {
+    display: none;
+}
+
+#top-bar:has([id^=toast-id-]),
+body:has(#sessions-nav:checked) #top-bar:has(#sessionsSortControls > *),
+body:has(#clips-nav:checked) #top-bar:has(#clipsSortControls > *) {
+    display: flex;
+}
+
+#toast-container:has([id^=toast-id-]) {
+    display: grid;
+}
+
+body:has(#sessions-nav:checked) #sessionsSortControls,
+body:has(#clips-nav:checked) #clipsSortControls {
+    display: contents;
+}
+
+/* around the notifications alone, the bar is no taller than they need */
+body:has(#player-nav:checked) #top-bar {
+    padding-block: 0.375rem;
 }
 
 /* a dropdown's <summary> is styled as a button, so it has no use for the disclosure triangle */
@@ -225,7 +258,7 @@ body:has(#settings-nav:checked) #sidebar [data-page=settings] {
 /* A phone held on its side shows a video and nothing else: the player's overlay stands in for the
    strip, the notifications, the timeline and the control bar. */
 @media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
-    body:has(#player-nav:checked) :is(#sidebar, #toast-container, #controls, #playerElement > div ~ div) {
+    body:has(#player-nav:checked) :is(#sidebar, #top-bar, #controls, #playerElement > div ~ div) {
         display: none;
     }
 

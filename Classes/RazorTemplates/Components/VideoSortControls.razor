@@ -21,59 +21,58 @@
 	var entry = "flex w-full items-center px-4 py-3 text-left border-b border-base-content/20 focusable";
 }
 
-@* in a narrow window what does not fit goes on a line of its own *@
-<div id="@(type + "SortControls")" class="flex flex-wrap justify-between gap-x-2 sm:gap-x-4 gap-y-2 px-3 sm:px-4">
-	<div class="flex gap-2 sm:gap-4">
-		@* these sit against the left edge of the page, so an end-aligned menu would open under the sidebar *@
-		<Dropdown id="@(type + "-game")" align="start" hx_get="/videos" hx_vals="@hx_vals" value="@game" text="@(game == "All Games" ? "videos.allGames" : game)"
-				  items="@(new[] { DropdownItem.Translated("All Games", "videos.allGames") }.Concat(games.Select(g => DropdownItem.Literal(g, g))).ToList())" />
-		<Dropdown id="@(type + "-sortBy")" align="start" hx_get="/videos" hx_vals="@hx_vals" value="@sortBy" text="@($"videos.sort.{sortBy.ToLower()}")"
-				  items="@(sorts.Select(s => DropdownItem.Translated(s, $"videos.sort.{s.ToLower()}")).ToList())" />
-	</div>
-	@* Only there while a card of this page is ticked, which the stylesheet can tell by itself (see
-	   .video-selection in extras.css). The ticked checkboxes are what the delete sends. In a
-	   phone-sized window it gets a line to itself, under the rest. *@
-	<div class="video-selection flex-wrap gap-2 sm:gap-4 items-center max-sm:order-last max-sm:w-full">
-		<span class="label-text">
-			<span id="@(type + "-selected")">0</span> <span hx-t="videos.selected" hx-ext="i18n" />
-		</span>
-		<button class="focusable btn max-sm:h-9 max-sm:min-h-0 max-sm:px-2 max-sm:text-xs" onclick="selectVideos('@type', false);" hx-t="videos.selected.none" hx-ext="i18n" />
-		<button class="focusable btn max-sm:h-9 max-sm:min-h-0 max-sm:px-2 max-sm:text-xs" onclick="selectVideos('@type', true);" hx-t="videos.selected.all" hx-ext="i18n" />
-		<button class="focusable btn btn-error max-sm:h-9 max-sm:min-h-0 max-sm:px-2 max-sm:text-xs" hx-post="/videos/delete" hx-include="@($"#{type}List input[name=video]:checked")" hx-swap="none"
-				hx-t="videos.selected.delete" hx-ext="i18n" />
-	</div>
-	<div class="flex gap-2 sm:gap-4 items-center">
-		<div class="badge badge-neutral badge-lg whitespace-nowrap">
-			@((@size == 0) ? "0 Bytes" :
-				$"{Math.Round((double)@size / Math.Pow(1024, Math.Floor(Math.Log(@size) / Math.Log(1024))), 2)} " +
-				(new[] { "Bytes", "KB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB" })[
-				(int)Math.Floor(Math.Log(@size) / Math.Log(1024))
-				]
-			)
-		</div>
-		@* asks for the list again, with the filter the server already has *@
-		<button class="focusable btn" hx-get="/videos" hx-swap="none">
-			<svg class="h-6 w-6" xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="currentColor" viewBox="0 0 16 16">
-				<path d="M11.534 7h3.932a.25.25 0 0 1 .192.41l-1.966 2.36a.25.25 0 0 1-.384 0l-1.966-2.36a.25.25 0 0 1 .192-.41zm-11 2h3.932a.25.25 0 0 0 .192-.41L2.692 6.23a.25.25 0 0 0-.384 0L.342 8.59A.25.25 0 0 0 .534 9z" />
-				<path fill-rule="evenodd" d="M8 3c-1.552 0-2.94.707-3.857 1.818a.5.5 0 1 1-.771-.636A6.002 6.002 0 0 1 13.917 7H12.9A5.002 5.002 0 0 0 8 3zM3.1 9a5.002 5.002 0 0 0 8.757 2.182.5.5 0 1 1 .771.636A6.002 6.002 0 0 1 2.083 9H3.1z" />
-			</svg>
-		</button>
-	</div>
-	@* What a card's menu offers, for whoever gets around without a cursor: one sheet for the whole
-	   page, which is told the video as it opens (see videoAction in index.js). Any click in it
-	   closes it, an entry's included, whose request is on its way by then. *@
-	<dialog id="@(type + "-options")" class="modal modal-bottom" onclick="this.close();">
-		<div class="modal-box flex flex-col rounded-none px-6 pt-0 pb-6">
-			<h3 class="shrink-0 py-4 text-lg border-b border-base-content/20 truncate" />
-			<input type="hidden" name="video" />
-			<ul class="w-full max-w-xl mx-auto mt-3 p-1" hx-include="@($"#{type}-options input")" hx-swap="none">
-				<li><button type="button" class="@entry" hx-get="/videos/compress" hx-t="videos.card.compress" hx-ext="i18n" /></li>
-				@if (type == "clips") {
-					<li><button type="button" class="@entry" hx-get="/videos/upload" hx-t="videos.card.upload" hx-ext="i18n" /></li>
-				}
-				<li><button type="button" class="@entry" hx-post="/videos/show" hx-t="videos.card.showInFolder" hx-ext="i18n" /></li>
-				<li><button type="button" class="@entry" hx-post="/videos/delete" hx-t="videos.card.delete" hx-ext="i18n" /></li>
-			</ul>
-		</div>
-	</dialog>
+@* These go into the bar across the top, and are laid out by it, with the notifications (see
+   #top-bar in App.razor): hence no box of their own around them, and the order on each. *@
+<div class="flex gap-2 sm:gap-4">
+	@* these sit against the left edge of the page, so an end-aligned menu would open under the sidebar *@
+	<Dropdown id="@(type + "-game")" align="start" hx_get="/videos" hx_vals="@hx_vals" value="@game" text="@(game == "All Games" ? "videos.allGames" : game)"
+			  items="@(new[] { DropdownItem.Translated("All Games", "videos.allGames") }.Concat(games.Select(g => DropdownItem.Literal(g, g))).ToList())" />
+	<Dropdown id="@(type + "-sortBy")" align="start" hx_get="/videos" hx_vals="@hx_vals" value="@sortBy" text="@($"videos.sort.{sortBy.ToLower()}")"
+			  items="@(sorts.Select(s => DropdownItem.Translated(s, $"videos.sort.{s.ToLower()}")).ToList())" />
 </div>
+@* Only there while a card of this page is ticked, which the stylesheet can tell by itself (see
+   .video-selection in extras.css). The ticked checkboxes are what the delete sends. In a
+   phone-sized window it gets a line to itself, under the rest. *@
+<div class="video-selection order-1 flex-wrap gap-2 sm:gap-4 items-center max-sm:order-last max-sm:w-full">
+	<span class="label-text">
+		<span id="@(type + "-selected")">0</span> <span hx-t="videos.selected" hx-ext="i18n" />
+	</span>
+	<button class="focusable btn max-sm:h-9 max-sm:min-h-0 max-sm:px-2 max-sm:text-xs" onclick="selectVideos('@type', false);" hx-t="videos.selected.none" hx-ext="i18n" />
+	<button class="focusable btn max-sm:h-9 max-sm:min-h-0 max-sm:px-2 max-sm:text-xs" onclick="selectVideos('@type', true);" hx-t="videos.selected.all" hx-ext="i18n" />
+	<button class="focusable btn btn-error max-sm:h-9 max-sm:min-h-0 max-sm:px-2 max-sm:text-xs" hx-post="/videos/delete" hx-include="@($"#{type}List input[name=video]:checked")" hx-swap="none"
+			hx-t="videos.selected.delete" hx-ext="i18n" />
+</div>
+<div class="order-3 flex gap-2 sm:gap-4 items-center">
+	<div class="badge badge-neutral badge-lg whitespace-nowrap">
+		@((@size == 0) ? "0 Bytes" :
+			$"{Math.Round((double)@size / Math.Pow(1024, Math.Floor(Math.Log(@size) / Math.Log(1024))), 2)} " +
+			(new[] { "Bytes", "KB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB" })[
+			(int)Math.Floor(Math.Log(@size) / Math.Log(1024))
+			]
+		)
+	</div>
+	@* asks for the list again, with the filter the server already has *@
+	<button class="focusable btn" hx-get="/videos" hx-swap="none">
+		<svg class="h-6 w-6" xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="currentColor" viewBox="0 0 16 16">
+			<path d="M11.534 7h3.932a.25.25 0 0 1 .192.41l-1.966 2.36a.25.25 0 0 1-.384 0l-1.966-2.36a.25.25 0 0 1 .192-.41zm-11 2h3.932a.25.25 0 0 0 .192-.41L2.692 6.23a.25.25 0 0 0-.384 0L.342 8.59A.25.25 0 0 0 .534 9z" />
+			<path fill-rule="evenodd" d="M8 3c-1.552 0-2.94.707-3.857 1.818a.5.5 0 1 1-.771-.636A6.002 6.002 0 0 1 13.917 7H12.9A5.002 5.002 0 0 0 8 3zM3.1 9a5.002 5.002 0 0 0 8.757 2.182.5.5 0 1 1 .771.636A6.002 6.002 0 0 1 2.083 9H3.1z" />
+		</svg>
+	</button>
+</div>
+@* What a card's menu offers, for whoever gets around without a cursor: one sheet for the whole
+   page, which is told the video as it opens (see videoAction in index.js). Any click in it
+   closes it, an entry's included, whose request is on its way by then. *@
+<dialog id="@(type + "-options")" class="modal modal-bottom" onclick="this.close();">
+	<div class="modal-box flex flex-col rounded-none px-6 pt-0 pb-6">
+		<h3 class="shrink-0 py-4 text-lg border-b border-base-content/20 truncate" />
+		<input type="hidden" name="video" />
+		<ul class="w-full max-w-xl mx-auto mt-3 p-1" hx-include="@($"#{type}-options input")" hx-swap="none">
+			<li><button type="button" class="@entry" hx-get="/videos/compress" hx-t="videos.card.compress" hx-ext="i18n" /></li>
+			@if (type == "clips") {
+				<li><button type="button" class="@entry" hx-get="/videos/upload" hx-t="videos.card.upload" hx-ext="i18n" /></li>
+			}
+			<li><button type="button" class="@entry" hx-post="/videos/show" hx-t="videos.card.showInFolder" hx-ext="i18n" /></li>
+			<li><button type="button" class="@entry" hx-post="/videos/delete" hx-t="videos.card.delete" hx-ext="i18n" /></li>
+		</ul>
+	</div>
+</dialog>
