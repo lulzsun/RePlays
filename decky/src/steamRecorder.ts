@@ -3,6 +3,8 @@
 // by its shape, so a Steam update can take it away: every call then answers with an error and
 // RePlays records with libobs instead.
 
+import { callable } from "@decky/api";
+
 interface Reply {
   ok: boolean;
   error?: string;
@@ -55,19 +57,32 @@ function setting(name: string): [any, (value: any) => void] | null {
   return Array.isArray(found) && typeof found[1] === "function" ? (found as [any, (value: any) => void]) : null;
 }
 
-// Steam's settings as they were before RePlays changed them for a recording.
+// Steam's settings as they were before RePlays changed them for a recording. Kept in storage
+// too, for when Steam does not live to see the recording end.
 const changed = new Map<string, any>();
+const CHANGED = "replays.steamSettingsBefore";
+
+function remember() {
+  if (changed.size > 0) localStorage.setItem(CHANGED, JSON.stringify([...changed]));
+  else localStorage.removeItem(CHANGED);
+}
 
 function change(name: string, value: any) {
   const found = setting(name);
   if (!found || found[0] === value) return;
   if (!changed.has(name)) changed.set(name, found[0]);
+  remember();
   found[1](value);
 }
 
 function restore() {
-  for (const [name, value] of changed) setting(name)?.[1](value);
-  changed.clear();
+  for (const [name, value] of changed) {
+    const found = setting(name);
+    if (!found) continue;
+    found[1](value);
+    changed.delete(name);
+  }
+  remember();
 }
 
 function bitrate(quality: Quality): string {
@@ -90,11 +105,55 @@ function endSession() {
   session = null;
 }
 
+// Ends a recording that RePlays will not come back for. Its clip stays in Steam's library.
+async function abandon() {
+  const gameId = session?.gameId;
+  endSession();
+  if (!gameId) return;
+  try {
+    await findService()?.StopRecording({ game_id: gameId });
+  } catch {}
+}
+
+const getRecording = callable<[], { recording: boolean }>("recording");
+const getStatus = callable<[], { running: boolean }>("status");
+let watchTimer: any;
+let misses = 0;
+
+// RePlays ends what it starts here. Should it die first, Steam would record on with RePlays's
+// settings, so a recording it no longer knows of is ended for it.
+async function watch() {
+  if (!session && changed.size === 0) return void (misses = 0);
+  let alive: boolean;
+  try {
+    alive = session ? (await getRecording()).recording : (await getStatus()).running;
+  } catch {
+    return;
+  }
+  misses = alive ? 0 : misses + 1;
+  if (misses < 3) return;
+  misses = 0;
+  await abandon();
+  restore();
+}
+
+// Settings left changed by a recording that Steam itself did not live to end.
+async function recover() {
+  try {
+    for (const [name, value] of JSON.parse(localStorage.getItem(CHANGED) ?? "[]")) changed.set(name, value);
+  } catch {}
+  // Steam's settings are not there yet when it has only just started
+  for (let attempt = 0; attempt < 60 && changed.size > 0 && !session; attempt++) {
+    if (setting(MODE_SETTING)?.[0] !== undefined) return restore();
+    await sleep(1000);
+  }
+}
+
 async function start(gameId: string, quality?: Quality): Promise<Reply> {
   const recorder = findService();
   const mode = setting(MODE_SETTING);
   if (!recorder || !mode) return { ok: false, error: "Steam's recorder was not found" };
-  endSession();
+  await abandon();
 
   // Steam records on request only in its manual mode; in background mode it already records
   if (mode[0] !== MODE_OFF && mode[0] !== MODE_MANUAL) return { ok: false, error: "Steam is set to record in the background" };
@@ -216,6 +275,8 @@ function clearLeftovers() {
 
 export function installSteamRecorder() {
   (window as any).RePlaysSteam = { start, stop, exportClip, exportState, finish };
+  recover();
+  watchTimer = setInterval(watch, 5000);
   // a while after a game quits, for RePlays to have taken what it wants of it first
   lifetimeListener = (window as any).SteamClient?.GameSessions?.RegisterForAppLifetimeNotifications?.((app: any) => {
     if (!app.bRunning) setTimeout(clearLeftovers, 15000);
@@ -223,7 +284,8 @@ export function installSteamRecorder() {
 }
 
 export function removeSteamRecorder() {
-  endSession();
+  clearInterval(watchTimer);
+  abandon();
   restore();
   exportListener?.unregister?.();
   exportListener = undefined;
