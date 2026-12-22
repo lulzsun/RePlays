@@ -211,3 +211,99 @@ jobs:
               done
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # The Linux build: the same commit and version as a flatpak, added to the nightly release.
+  # It runs once that release is up, so a failure here costs the Windows build nothing.
+  # The flatpak repository it comes from is published as the project's GitHub Pages site,
+  # which is where an installed flatpak gets its updates. Pages has to be set to deploy
+  # from GitHub Actions for that; nothing of it is committed to a branch.
+  flatpak:
+    needs: [prep, build]
+    runs-on: ubuntu-24.04
+    name: Build flatpak
+
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+
+    environment:
+      name: github-pages
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: "true"
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.403
+
+      # the Decky plugin is built with pnpm
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # the build sandbox needs user namespaces, which the runner's AppArmor profile denies
+      - name: Install flatpak-builder
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathubusercontent.com/repo/flathub.flatpakrepo
+
+      # libobs and what it needs take most of the build and change only with the manifest;
+      # flatpak-builder takes from this what is still current and builds the rest
+      - name: Cache the flatpak build
+        uses: actions/cache@v4
+        with:
+          path: packaging/flatpak/.flatpak-builder
+          key: flatpak-builder-${{ hashFiles('packaging/flatpak/io.github.lulzsun.RePlays.yml', 'packaging/flatpak/gamescope-capture.c') }}
+          restore-keys: flatpak-builder-
+
+      # the address the repository is published at below, which the bundle is told of
+      - name: Build flatpak
+        env:
+          FLATPAK_REPO_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name || 'RePlays' }}/flatpak/repo
+        run: bash packaging/flatpak/build.sh flatpak /p:Version=${{needs.prep.outputs.version}} /p:UpdateChannel=Nightly
+
+      - name: Add flatpak to the nightly release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mv packaging/flatpak/RePlays.flatpak RePlays-${{needs.prep.outputs.version}}.flatpak
+          gh release upload nightly RePlays-${{needs.prep.outputs.version}}.flatpak --clobber
+
+      # the whole site is replaced by each deployment, so this is all of it. only the
+      # newest build is in the repository: an update fetches the files that changed
+      - name: Lay out the Pages site
+        run: |
+          mkdir -p _site/flatpak
+          cp -a packaging/flatpak/repo _site/flatpak/repo
+          touch _site/.nojekyll
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Publish the flatpak repository
+        uses: actions/deploy-pages@v4
+
+      # as with the setup executables, the three most recent ones are kept
+      - name: Prune old nightly flatpaks
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view nightly --json assets --jq '.assets[].name' \
+            | { grep -E '^RePlays-[0-9]+(\.[0-9]+)+\.flatpak$' || true; } \
+            | sort -V \
+            | head -n -3 \
+            | while read -r asset; do
+                echo "Deleting $asset"
+                gh release delete-asset nightly "$asset" --yes
+              done
