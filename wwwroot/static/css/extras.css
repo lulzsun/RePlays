@@ -231,11 +231,6 @@ body:has(#clips-nav:checked) #clipsSortControls {
     max-width: none;
 }
 
-/* around the notifications alone, the bar is no taller than they need */
-body:has(#player-nav:checked) #top-bar {
-    padding-block: 0.375rem;
-}
-
 /* a dropdown's <summary> is styled as a button, so it has no use for the disclosure triangle */
 summary {
     list-style: none;
@@ -300,10 +295,16 @@ body:has(#settings-nav:checked) #sidebar [data-page=settings] {
     box-shadow: var(--mark);
 }
 
+/* The player does without the bar across the top, and with a pad, or in Steam's Game Mode, without the rail too. */
+body:has(#player-nav:checked) #top-bar,
+html:is([data-decky], [data-input=pad]) body:has(#player-nav:checked) #sidebar {
+    display: none;
+}
+
 /* A phone held on its side shows a video and nothing else: the player's overlay stands in for the
    strip, the notifications, the timeline and the control bar. */
 @media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
-    body:has(#player-nav:checked) :is(#sidebar, #top-bar, #controls, #playerElement > div ~ div) {
+    body:has(#player-nav:checked) :is(#sidebar, #controls, #playerElement > div ~ div) {
         display: none;
     }
 
