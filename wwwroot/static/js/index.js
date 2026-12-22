@@ -131,7 +131,10 @@ window.addEventListener('load', async function () {
       restrict: 'self-only'
     });
 
+    // A click focuses as well, and what the cursor is on is in view already: the list would
+    // slide from under it between the press and the release.
     document.addEventListener('sn:focused', function (e) {
+      if (document.documentElement.dataset.input === 'pointer') return;
       e.target.scrollIntoView({
         behavior: 'smooth',
         block: 'center',
