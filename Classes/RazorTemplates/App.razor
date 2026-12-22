@@ -61,15 +61,15 @@
         <div id="top-bar" class="relative z-[101] flex-wrap items-center justify-between shrink-0 gap-x-2 sm:gap-x-4 gap-y-2 px-3 sm:px-4 py-3 sm:py-5 bg-base-300">
             <div id="sessionsSortControls" />
             <div id="clipsSortControls" />
-            @* A recording goes in the middle, and the rest side by side in the list to its right
-               (Toast.razor says which of the two). They stay one line: once they have narrowed as
-               far as they go and still do not fit, the bell takes their place, with how many there
-               are, and opens them as a menu (see #toast-menu in extras.css). A press on one of
-               them there must not take the focus, which is what the menu stays open by. *@
-            <div id="toast-container" class="order-2 flex-1 min-w-28 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-2 overflow-hidden max-sm:order-4 max-sm:basis-full">
-                <div id="toast-list" class="col-start-3 row-start-1 flex min-w-0 gap-2 overflow-hidden [&>:first-child]:ml-auto"
+            @* A recording comes first, and the rest side by side in the list after it (Toast.razor
+               says which of the two). They stay one line: when they do not fit, the bell takes the
+               place of the list, with how many there are, and opens them as a menu (see #toast-menu
+               in extras.css). A press on one of them there must not take the focus, which is what
+               the menu stays open by. *@
+            <div id="toast-container" class="order-2 flex-1 min-w-28 grid-cols-[auto_minmax(0,1fr)] items-center overflow-hidden max-sm:order-4 max-sm:basis-full">
+                <div id="toast-list" class="col-start-2 row-start-1 flex min-w-0 gap-2 overflow-hidden [&>*]:shrink-0"
                      onmousedown="event.preventDefault();" />
-                <details id="toast-menu" class="dropdown col-start-3 row-start-1 justify-self-end"
+                <details id="toast-menu" class="dropdown col-start-2 row-start-1 justify-self-end"
                          onfocusout="setTimeout(() => { if (!this.contains(document.activeElement)) this.open = false; });">
                     <summary class="btn btn-square relative focusable" hx-t-title="toast.all" hx-ext="i18n">
                         <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -80,13 +80,24 @@
                     </summary>
                 </details>
                 <script>
-                    // Whether they fit beside each other, for the stylesheet to go by. Not while the
-                    // menu is open, which has them out of the line.
+                    // The first of them, a recording when there is one, goes in the middle of the window,
+                    // as far as the room between the filters and the size allows. Then whether the
+                    // rest fit beside it, for the stylesheet to go by. Not while the menu is open,
+                    // which has them out of the line. The first one is watched as well, as it only
+                    // has its width once its styles are in.
                     {
-                        const list = document.getElementById('toast-list'), menu = document.getElementById('toast-menu');
-                        const fit = () => menu.open || list.parentElement.toggleAttribute('data-overflow', list.scrollWidth > list.clientWidth);
-                        new ResizeObserver(fit).observe(list);
-                        new MutationObserver(fit).observe(list, { childList: true });
+                        const bar = document.getElementById('toast-container'), list = document.getElementById('toast-list'), menu = document.getElementById('toast-menu');
+                        const fit = () => {
+                            if (menu.open) return;
+                            const first = document.getElementById('toast-id-Recording') ?? list.firstElementChild;
+                            if (first !== null) sizes.observe(first);
+                            const middle = first === null ? 0 : innerWidth / 2 - bar.getBoundingClientRect().left - first.offsetWidth / 2;
+                            bar.style.paddingLeft = Math.max(0, Math.min(middle, bar.clientWidth - (first?.offsetWidth ?? 0))) + 'px';
+                            bar.toggleAttribute('data-overflow', list.scrollWidth > list.clientWidth);
+                        };
+                        const sizes = new ResizeObserver(fit);
+                        sizes.observe(bar);
+                        new MutationObserver(fit).observe(bar, { childList: true, subtree: true });
                         menu.addEventListener('toggle', fit);
                     }
                 </script>

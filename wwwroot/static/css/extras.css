@@ -228,9 +228,7 @@ body:has(#clips-nav:checked) #clipsSortControls {
 }
 
 #toast-container:has(#toast-menu[open]) #toast-list > * {
-    flex-shrink: 0;
     max-width: none;
-    margin-left: 0;
 }
 
 /* around the notifications alone, the bar is no taller than they need */

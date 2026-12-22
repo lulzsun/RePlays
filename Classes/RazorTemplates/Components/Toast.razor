@@ -28,10 +28,9 @@
 <div id="toast-id-@id" hx-swap-oob="delete"/>
 
 @if(context != "") { @* If context is "", that means we are destroying this toast *@
-@* a chip in the notification bar: a recording in the middle of it, ahead of the list the rest go in,
-   where each gives up some of its width to the others before the list has to scroll *@
+@* a chip in the bar across the top: a recording ahead of the list that the rest go in *@
 <div hx-swap-oob="beforeend:#@(isRecording ? "toast-container" : "toast-list")">
-    <div id="toast-id-@id" class="flex min-w-0 overflow-hidden bg-base-100 rounded-lg shadow-md @(isRecording ? "col-start-2 row-start-1 max-w-full" : "min-w-28 max-w-56")">
+    <div id="toast-id-@id" class="flex min-w-0 overflow-hidden bg-base-100 rounded-lg shadow-md @(isRecording ? "col-start-1 row-start-1 mr-2 max-w-full" : "min-w-28 max-w-56")">
         @if (progressMax != 0) {
         <div class="p-1.5 flex items-center justify-center bg-[oklch(var(--p))]">
             <svg class="progress-ring" width="30" height="30">
