@@ -46,6 +46,8 @@ modules:
   - name: jansson
     buildsystem: cmake-ninja
     config-opts:
+      # an older flatpak-builder leaves this to cmake, which then picks lib64
+      - -DCMAKE_INSTALL_LIBDIR=lib
       - -DCMAKE_BUILD_TYPE=Release
       - -DJANSSON_BUILD_SHARED_LIBS=ON
       - -DJANSSON_BUILD_DOCS=OFF
@@ -82,6 +84,7 @@ modules:
   - name: extra-cmake-modules
     buildsystem: cmake-ninja
     config-opts:
+      - -DCMAKE_INSTALL_LIBDIR=lib
       - -DBUILD_TESTING=OFF
       - -DBUILD_DOC=OFF
       - -DBUILD_HTML_DOCS=OFF
@@ -101,6 +104,7 @@ modules:
     buildsystem: cmake-ninja
     builddir: true
     config-opts:
+      - -DCMAKE_INSTALL_LIBDIR=lib
       - -DCMAKE_BUILD_TYPE=RelWithDebInfo
       - -DCMAKE_COMPILE_WARNING_AS_ERROR=OFF
       - -DOBS_VERSION_OVERRIDE=32.0.2
