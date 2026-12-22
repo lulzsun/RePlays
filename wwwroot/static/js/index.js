@@ -125,6 +125,14 @@ window.addEventListener('load', async function () {
       selector: '#sidebar .focusable'
     });
 
+    // The bar across the top is one section, so that a move along it goes by where things are:
+    // the filters of the page that is up, the stop of a recording, the bell, the refresh.
+    $sn.add('topBar', {
+      id: 'topBar',
+      selector: '#top-bar .focusable',
+      enterTo: 'last-focused'
+    });
+
     $sn.add('modals', {
       id: 'modals',
       selector: '#modal-container .focusable',

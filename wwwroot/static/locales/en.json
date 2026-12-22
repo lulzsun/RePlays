@@ -258,6 +258,7 @@
   },
   "toast": {
     "recording": "Recording",
-    "recording.stop": "Stop"
+    "recording.stop": "Stop",
+    "all": "Notifications"
   }
 }

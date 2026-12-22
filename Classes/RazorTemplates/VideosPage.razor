@@ -25,21 +25,14 @@
 		<div hx-swap-oob="@($"innerHTML:#{type}-page")">
 			<script>
 				// this page is rendered again whenever the videos change, and a section can only be added once
-				$sn.remove('@(type)SortControls');
 				$sn.remove('@(type)List');
-				$sn.add('@(type)SortControls', {
-					id: '@(type)SortControls',
-					selector: '#@(type)SortControls .focusable',
-					enterTo: 'last-focused'
-				});
-
 				$sn.add('@(type)List', {
 					id: '@(type)List',
 					selector: '#@(type)List .focusable',
 					enterTo: 'last-focused',
 					leaveFor: {
-						left: '@@@(type)SortControls',
-						right: '@@@(type)SortControls'
+						left: '@@topBar',
+						right: '@@topBar'
 					}
 				});
 				$sn.makeFocusable();

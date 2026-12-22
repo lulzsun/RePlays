@@ -63,12 +63,33 @@
             <div id="clipsSortControls" />
             @* A recording goes in the middle, and the rest side by side in the list to its right
                (Toast.razor says which of the two). They stay one line: once they have narrowed as
-               far as they go, the ones that do not fit are reached by scrolling the list sideways,
-               by a swipe or the wheel. The first of them is pushed to the right by its margin and
-               not by justify-end, which would leave whatever overflows on the left out of reach. *@
-            <div id="toast-container" class="order-2 flex-1 min-w-28 grid-cols-[1fr_auto_1fr] items-center gap-x-2 overflow-hidden max-sm:order-4 max-sm:basis-full">
-                <div id="toast-list" class="col-start-3 flex min-w-0 gap-2 overflow-x-auto [scrollbar-width:none] [&>:first-child]:ml-auto"
-                     onwheel="this.scrollLeft += event.deltaY;" />
+               far as they go and still do not fit, the bell takes their place, with how many there
+               are, and opens them as a menu (see #toast-menu in extras.css). A press on one of
+               them there must not take the focus, which is what the menu stays open by. *@
+            <div id="toast-container" class="order-2 flex-1 min-w-28 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-2 overflow-hidden max-sm:order-4 max-sm:basis-full">
+                <div id="toast-list" class="col-start-3 row-start-1 flex min-w-0 gap-2 overflow-hidden [&>:first-child]:ml-auto"
+                     onmousedown="event.preventDefault();" />
+                <details id="toast-menu" class="dropdown col-start-3 row-start-1 justify-self-end"
+                         onfocusout="setTimeout(() => { if (!this.contains(document.activeElement)) this.open = false; });">
+                    <summary class="btn btn-square relative focusable" hx-t-title="toast.all" hx-ext="i18n">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7" />
+                            <path d="M10 20a2 2 0 0 0 4 0" />
+                        </svg>
+                        <span class="absolute top-0.5 right-0.5 badge badge-primary badge-sm px-1" />
+                    </summary>
+                </details>
+                <script>
+                    // Whether they fit beside each other, for the stylesheet to go by. Not while the
+                    // menu is open, which has them out of the line.
+                    {
+                        const list = document.getElementById('toast-list'), menu = document.getElementById('toast-menu');
+                        const fit = () => menu.open || list.parentElement.toggleAttribute('data-overflow', list.scrollWidth > list.clientWidth);
+                        new ResizeObserver(fit).observe(list);
+                        new MutationObserver(fit).observe(list, { childList: true });
+                        menu.addEventListener('toggle', fit);
+                    }
+                </script>
             </div>
         </div>
         <div class="flex-1 min-h-0 overflow-y-auto">

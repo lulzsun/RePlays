@@ -191,6 +191,7 @@
     "cancel": "Abbrechen"
   },
   "toast": {
-    "recording.stop": "Stopp"
+    "recording.stop": "Stopp",
+    "all": "Benachrichtigungen"
   }
 }

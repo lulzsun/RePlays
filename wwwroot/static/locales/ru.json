@@ -190,6 +190,7 @@
     "cancel": "Отменить"
   },
   "toast": {
-    "recording.stop": "Остановить"
+    "recording.stop": "Остановить",
+    "all": "Уведомления"
   }
 }

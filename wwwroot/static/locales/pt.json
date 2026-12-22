@@ -192,6 +192,7 @@
     "cancel": "Cancelar"
   },
   "toast": {
-    "recording.stop": "Parar"
+    "recording.stop": "Parar",
+    "all": "Notificações"
   }
 }
