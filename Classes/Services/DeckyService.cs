@@ -57,6 +57,39 @@ namespace RePlays.Services {
             return Status;
         }
 
+        /// <summary>
+        /// Runs a script in Decky's interface, inside Steam, and gives the text it returned: null
+        /// when Decky or Steam's interface did not answer.
+        /// </summary>
+        public static async Task<string> Execute(string code) {
+            try {
+                using HttpClient client = new() { Timeout = TimeSpan.FromSeconds(30) };
+                string token = (await client.GetStringAsync(LoaderUrl + "/auth/token")).Trim();
+                var result = await Execute(client, token, code);
+                return result?.ValueKind == JsonValueKind.String ? result.Value.GetString() : null;
+            }
+            catch (Exception e) {
+                Logger.WriteLine($"Decky: {e.Message}");
+                return null;
+            }
+        }
+
+        static async Task<JsonElement?> Execute(HttpClient client, string token, string code) {
+            using HttpRequestMessage request = new(HttpMethod.Post, LoaderUrl + "/methods/execute_in_tab") {
+                Content = JsonContent.Create(new { tab = "SharedJSContext", run_async = true, code }),
+            };
+            request.Headers.Add("X-Decky-Auth", token);
+            using var response = await client.SendAsync(request);
+            using var reply = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            // the loader wraps what the method returned, which wraps what the script returned
+            var result = reply.RootElement.GetProperty("result");
+            if (!reply.RootElement.GetProperty("success").GetBoolean() || result.ValueKind != JsonValueKind.Object || !result.GetProperty("success").GetBoolean()) {
+                Logger.WriteLine($"Decky Loader is running, but its interface did not answer (is Steam open?): {result}");
+                return null;
+            }
+            return result.GetProperty("result").Clone();
+        }
+
         static async Task<string> OfferInternal(bool force) {
             using HttpClient client = new() { Timeout = TimeSpan.FromSeconds(10) };
             string token;
@@ -86,19 +119,9 @@ namespace RePlays.Services {
                     return 'offered';
                 })()
                 """;
-            using HttpRequestMessage request = new(HttpMethod.Post, LoaderUrl + "/methods/execute_in_tab") {
-                Content = JsonContent.Create(new { tab = "SharedJSContext", run_async = true, code }),
-            };
-            request.Headers.Add("X-Decky-Auth", token);
-            using var response = await client.SendAsync(request);
-            using var reply = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-            // the loader wraps what the method returned, which wraps what the script returned
-            var result = reply.RootElement.GetProperty("result");
-            if (!reply.RootElement.GetProperty("success").GetBoolean() || result.ValueKind != JsonValueKind.Object || !result.GetProperty("success").GetBoolean()) {
-                Logger.WriteLine($"Decky Loader is running, but its interface did not answer (is Steam open?): {result}");
-                return "failed";
-            }
-            string outcome = result.GetProperty("result").GetString();
+            var result = await Execute(client, token, code);
+            if (result == null) return "failed";
+            string outcome = result.Value.GetString();
             Logger.WriteLine($"Decky plugin {version}: {outcome}");
             if (outcome == "offered") {
                 SettingsService.Settings.generalSettings.deckyOfferedVersion = version;

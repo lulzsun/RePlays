@@ -1,6 +1,6 @@
 {
   "name": "replays-decky",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "Decky Loader plugin that runs RePlays in Game Mode and opens its interface",
   "type": "module",
   "scripts": {

@@ -11,6 +11,7 @@ import {
 import { addEventListener, callable, definePlugin, executeInTab, removeEventListener, routerHook, toaster, useQuickAccessVisible } from "@decky/api";
 import { useEffect, useState } from "react";
 import { FaVideo } from "react-icons/fa";
+import { installSteamRecorder, removeSteamRecorder } from "./steamRecorder";
 
 // Mirrors Plugin.status() in main.py.
 interface Status {
@@ -241,6 +242,7 @@ function Content() {
 
 export default definePlugin(() => {
   routerHook.addRoute(ROUTE, Page, { exact: true });
+  installSteamRecorder();
 
   // sent by Plugin._watch() in main.py
   const onRecordingChanged = addEventListener<[recording: boolean, game: string | null]>("recording_changed", (recording, game) => {
@@ -259,6 +261,7 @@ export default definePlugin(() => {
     icon: <FaVideo />,
     onDismount() {
       routerHook.removeRoute(ROUTE);
+      removeSteamRecorder();
       removeEventListener("recording_changed", onRecordingChanged);
     },
   };

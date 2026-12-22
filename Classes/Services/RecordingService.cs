@@ -13,6 +13,18 @@ using Timer = System.Timers.Timer;
 namespace RePlays.Services {
     public static class RecordingService {
         public static BaseRecorder ActiveRecorder;
+        // What records the current session: Steam's recorder when it is chosen and can record the
+        // game, else the active one.
+        static BaseRecorder sessionRecorder;
+        public static BaseRecorder SessionRecorder => sessionRecorder ?? ActiveRecorder;
+
+        /// <summary>Whether the settings have Steam's recorder to offer.</summary>
+        public static bool SteamRecorderOffered =>
+#if WINDOWS
+            false;
+#else
+            SteamRecorder.Offered;
+#endif
 
         private static Timer recordingTimer = new Timer(100);
         public static DateTime startTime;
@@ -30,7 +42,8 @@ namespace RePlays.Services {
         const int retryInterval = 2000; // 2 second
         const int maxRetryAttempts = 20; // 30 retries
 
-        public class Session(int pid, nint windowHandle, string gameTitle, string exe = null, bool forceDisplayCapture = false) {
+        public class Session(int pid, nint windowHandle, string gameTitle, string exe = null, bool forceDisplayCapture = false, uint steamAppId = 0) {
+            public uint SteamAppId { get; } = steamAppId;
             public int Pid { get; internal set; } = pid;
             public nint WindowHandle { get; internal set; } = windowHandle;
             public string GameTitle { get; internal set; } = gameTitle;
@@ -109,12 +122,12 @@ namespace RePlays.Services {
 #endif
         }
 
-        public static void SetCurrentSession(int pid, nint windowHandle, string gameTitle, string exeFile, bool forceDisplayCapture = false) {
+        public static void SetCurrentSession(int pid, nint windowHandle, string gameTitle, string exeFile, bool forceDisplayCapture = false, uint steamAppId = 0) {
             if ((IsRecording || IsPreRecording) && !IsRestarting) {
                 Logger.WriteLine($"Cannot set current session, active recording session in progress [{currentSession.Pid}][{currentSession.GameTitle}]");
                 return;
             }
-            currentSession = new Session(pid, windowHandle, gameTitle, exeFile, forceDisplayCapture);
+            currentSession = new Session(pid, windowHandle, gameTitle, exeFile, forceDisplayCapture, steamAppId);
         }
 
         public static Session GetCurrentSession() {
@@ -170,6 +183,20 @@ namespace RePlays.Services {
             return true;
         }
 
+        static async Task<bool> StartRecorder() {
+            sessionRecorder = ActiveRecorder;
+#if !WINDOWS
+            if (SteamRecorder.CanRecord(currentSession)) {
+                if (await SteamRecorder.Instance.StartRecording()) {
+                    sessionRecorder = SteamRecorder.Instance;
+                    return true;
+                }
+                Logger.WriteLine("Steam did not start recording, recording with libobs instead");
+            }
+#endif
+            return await ActiveRecorder.StartRecording();
+        }
+
         //[STAThread]
         public static async void StartRecording(bool manual) {
             if (IsRecording || IsPreRecording) {
@@ -184,7 +211,7 @@ namespace RePlays.Services {
             IsPreRecording = true;
             if (result) result = await GetGoodWindowHandle();
             if (result) result = SetSessionDetails();
-            if (result) result = await ActiveRecorder.StartRecording();
+            if (result) result = await StartRecorder();
             Logger.WriteLine("Start Success: " + result);
             Logger.WriteLine("Still allowed to record: " + (!IsRecording && result));
             if (!IsRecording && result) {
@@ -228,7 +255,11 @@ namespace RePlays.Services {
             }
             IsStopping = true;
 
-            bool error = await ActiveRecorder.StopRecording();
+#if !WINDOWS
+            // before the recorder ends: Steam's own may clear the timeline away with its recording
+            SteamTimelineService.AddBookmarks(currentSession.SteamAppId, startTime);
+#endif
+            bool error = await SessionRecorder.StopRecording();
 
             if (error) {
                 Logger.WriteLine("Warning: ActiveRecorder did not successfully stopped recording!");
@@ -269,10 +300,10 @@ namespace RePlays.Services {
             IsRestarting = true;
             RestartPending = false;
 
-            bool stopResultError = await ActiveRecorder.StopRecording();
+            bool stopResultError = await SessionRecorder.StopRecording();
             bool newSession = SetSessionDetails();
             bool startResult = false;
-            if (newSession) startResult = await ActiveRecorder.StartRecording();
+            if (newSession) startResult = await StartRecorder();
 
             if (!stopResultError && startResult) {
                 // The restart writes to a new video file, so timestamps (bookmarks, toast
@@ -289,12 +320,12 @@ namespace RePlays.Services {
 
         public static void LostFocus() {
             GameInFocus = false;
-            ActiveRecorder.LostFocus();
+            SessionRecorder.LostFocus();
         }
 
         public static void GainedFocus() {
             GameInFocus = true;
-            ActiveRecorder.GainedFocus();
+            SessionRecorder.GainedFocus();
         }
 
         public static int GetTotalRecordingTimeInSeconds() {

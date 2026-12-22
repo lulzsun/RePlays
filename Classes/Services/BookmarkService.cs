@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace RePlays.Services {
     internal static class BookmarkService {
@@ -24,10 +25,16 @@ namespace RePlays.Services {
 
                 if (bookmark.type.Equals(Bookmark.BookmarkType.Manual)) {
                     Functions.PlaySound(Functions.GetResourcesFolder() + "bookmark.wav");
-                    RecordingService.ActiveRecorder.TrySaveReplayBufferAndBookmarks();
+                    RecordingService.SessionRecorder.TrySaveReplayBufferAndBookmarks();
                 }
 
             }
+        }
+
+        /// <summary>Adds one that already says when in the recording it is.</summary>
+        public static void AddTimed(Bookmark bookmark) {
+            Logger.WriteLine($"Adding bookmark @ {bookmark.time}, type: {bookmark.type}");
+            bookmarks.Add(bookmark);
         }
 
         public static void SaveBookmarks(string videoPath) {
@@ -51,9 +58,13 @@ namespace RePlays.Services {
             Manual,
             Kill,
             Death,
-            Assist
+            Assist,
+            Event
         }
         public BookmarkType type { get; set; }
         public double time { get; set; }
+        // what an Event is, in the words of the game that marked it
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string title { get; set; }
     }
 }

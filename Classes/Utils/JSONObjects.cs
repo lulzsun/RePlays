@@ -180,6 +180,9 @@ namespace RePlays.Utils {
         // share, so that later recordings start without asking again
         public string portalRestoreToken { get; set; } = "";
 
+        // What records a game: "libobs", or "steam" for Steam's own recorder where it can be driven
+        public string recorder { get; set; } = "libobs";
+
         private string _recordingMode = "automatic";
         public string recordingMode { get { return _recordingMode; } set { _recordingMode = value; } }
 

@@ -249,17 +249,21 @@ namespace RePlays.Services {
 
         // -- Steam ---------------------------------------------------------------------------
 
+        /// <summary>Where Steam may be installed.</summary>
+        public static string[] GetSteamRoots() {
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            return [
+                Path.Join(home, ".local/share/Steam"),
+                Path.Join(home, ".steam/steam"),
+                Path.Join(home, ".var/app/com.valvesoftware.Steam/.local/share/Steam"),
+            ];
+        }
+
         /// <summary>The name of an installed Steam app, from its manifest in a Steam library.</summary>
         public static string GetSteamAppName(uint appId) {
             try {
-                var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-                string[] roots = [
-                    Path.Join(home, ".local/share/Steam"),
-                    Path.Join(home, ".steam/steam"),
-                    Path.Join(home, ".var/app/com.valvesoftware.Steam/.local/share/Steam"),
-                ];
                 HashSet<string> libraries = [];
-                foreach (var steamRoot in roots) {
+                foreach (var steamRoot in GetSteamRoots()) {
                     var steamApps = Path.Join(steamRoot, "steamapps");
                     if (!Directory.Exists(steamApps)) continue;
                     libraries.Add(steamApps);

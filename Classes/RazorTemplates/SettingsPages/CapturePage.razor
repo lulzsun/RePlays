@@ -59,6 +59,16 @@
 				  DropdownItem.Translated("none", "settings.capture.captureMode.disable")
 			  })" />
 
+	@* Recorder: Steam's own is there to choose where it can be driven *@
+	@if (RecordingService.SteamRecorderOffered) {
+		<Dropdown name="captureSettings[recorder]" label="settings.capture.recorder" hint="settings.capture.recorder.hint" value="@settings.recorder"
+				  text="@(settings.recorder == "steam" ? "settings.capture.recorder.steam" : "settings.capture.recorder.libobs")"
+				  items="@(new List<DropdownItem> {
+					  DropdownItem.Translated("libobs", "settings.capture.recorder.libobs"),
+					  DropdownItem.Translated("steam", "settings.capture.recorder.steam")
+				  })" />
+	}
+
 	@* Replay Buffer *@
 	<Toggle name="captureSettings[useReplayBuffer]" label="settings.capture.replayBuffer" hint="settings.capture.replayBuffer.hint" value="@settings.useReplayBuffer" />
 	@if (settings.useReplayBuffer) {

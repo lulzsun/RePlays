@@ -345,7 +345,7 @@ namespace RePlays.Services {
             Logger.WriteLine($"{(allowed ? "Starting capture for" : "Ready to capture")} application: {details} as '{gameTitle}'");
             // sessions are told apart by a process id, which a window here may come without
             int pid = !sandboxed && window.Pid > 0 ? window.Pid : Math.Max(1, (int)(window.Handle & 0x7fffffff));
-            RecordingService.SetCurrentSession(pid, window.Handle, gameTitle, exe, gameDetection.forceDisplayCapture);
+            RecordingService.SetCurrentSession(pid, window.Handle, gameTitle, exe, gameDetection.forceDisplayCapture, window.SteamAppId);
             if (allowed && autoRecord) RecordingService.StartRecording(false);
             return true;
         }

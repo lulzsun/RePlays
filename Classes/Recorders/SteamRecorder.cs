@@ -1,0 +1,164 @@
+#if !WINDOWS
+using RePlays.Services;
+using RePlays.Utils;
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Text.Json;
+using System.Threading.Tasks;
+
+namespace RePlays.Recorders {
+    /// <summary>
+    /// Records with Steam's own game recorder, through what the Decky plugin puts in Steam's
+    /// interface for it (decky/src/steamRecorder.ts). Steam records only the games it runs, so
+    /// this takes a session when it can and libobs records the rest, see RecordingService.
+    /// </summary>
+    public class SteamRecorder : BaseRecorder {
+        public static readonly SteamRecorder Instance = new();
+
+        class Reply {
+            public bool ok { get; set; }
+            public string error { get; set; }
+            public string clipId { get; set; }
+            public string folder { get; set; }
+            public double durationMs { get; set; }
+            public bool done { get; set; }
+        }
+
+        string gameId;
+
+        /// <summary>Game Mode with Decky Loader, where the plugin can reach Steam's recorder.</summary>
+        public static bool Offered => LinuxService.IsGamescope && DeckyService.Status != "absent";
+
+        public static bool CanRecord(RecordingService.Session session) {
+            if (SettingsService.Settings.captureSettings.recorder != "steam" || !Offered) return false;
+            // a shortcut to a non-Steam game has an id of another kind, with the top bit set
+            return session.SteamAppId is > 0 and < 0x80000000;
+        }
+
+        static string Json(object value) => JsonSerializer.Serialize(value);
+
+        static async Task<Reply> Call(string call) {
+            string code = $$"""
+                (async () => JSON.stringify(typeof RePlaysSteam === 'undefined'
+                    ? { ok: false, done: true, error: 'the Decky plugin is missing or outdated' }
+                    : await RePlaysSteam.{{call}}))()
+                """;
+            var text = await DeckyService.Execute(code);
+            if (text == null) return new Reply { done = true, error = "Decky did not answer" };
+            return JsonSerializer.Deserialize<Reply>(text);
+        }
+
+        public override void Start() {
+        }
+
+        public override async Task<bool> StartRecording() {
+            var session = RecordingService.GetCurrentSession();
+            gameId = session.SteamAppId.ToString();
+            // Steam's own settings are set to RePlays's for the recording, and put back after it
+            var capture = SettingsService.Settings.captureSettings;
+            var quality = new { height = capture.resolution, fps = capture.frameRate, mbps = capture.bitRate };
+            var reply = await Call($"start({Json(gameId)}, {Json(quality)})");
+            if (!reply.ok) {
+                Logger.WriteLine($"Steam did not start recording app {gameId}: {reply.error}");
+                return false;
+            }
+            // the one format Steam writes
+            session.VideoSavePath = Path.ChangeExtension(session.VideoSavePath, "mp4");
+            Logger.WriteLine($"Steam started recording [{gameId}] [{session.GameTitle}]");
+            IntegrationService.Start(session.GameTitle);
+            return true;
+        }
+
+        /// <summary>Like the other recorders, answers whether it went wrong.</summary>
+        public override async Task<bool> StopRecording() {
+            var session = RecordingService.GetCurrentSession();
+            var stopped = await Call($"stop({Json(gameId)})");
+            if (!stopped.ok) {
+                Logger.WriteLine($"Steam did not stop recording app {gameId}: {stopped.error}");
+                return true;
+            }
+
+            // Steam keeps a recording as a clip of its own, in pieces. Putting those together
+            // here takes a moment; Steam does it on request too, at about half the speed of the
+            // recording, for where its folder cannot be read
+            string clip = Json(stopped.clipId);
+            string path = session.VideoSavePath;
+            bool saved = await Remux(FindClip(stopped.clipId, stopped.folder), path);
+            if (!saved) {
+                Logger.WriteLine($"Could not read {stopped.clipId} (in {stopped.folder}?), asking Steam to write it");
+                var export = await Call($"exportClip({clip}, {Json(path)})");
+                var deadline = DateTime.Now.AddHours(2);
+                while (export.ok && !export.done && DateTime.Now < deadline) {
+                    await Task.Delay(500);
+                    export = await Call($"exportState({clip})");
+                }
+                saved = export.ok && export.done && File.Exists(path);
+                if (!saved) Logger.WriteLine($"Steam did not write {stopped.clipId} to {path}: {export.error}");
+            }
+            // Steam's copy goes once RePlays has its own, and stays when it does not
+            await Call($"finish({clip}, {Json(saved)})");
+            if (!saved) return true;
+
+            RecordingService.lastVideoDuration = stopped.durationMs / 1000;
+            Logger.WriteLine($"Steam's recording of [{gameId}] [{session.GameTitle}] saved to {path}");
+            return false;
+        }
+
+        /// <summary>
+        /// Where Steam keeps a clip: the folder its settings name, though a folder changed there
+        /// is used only once Steam has restarted, or its usual one.
+        /// </summary>
+        static string FindClip(string clipId, string folder) {
+            try {
+                if (folder != null && Directory.Exists(folder)) return folder;
+                foreach (var root in LinuxService.GetSteamRoots()) {
+                    var userdata = Path.Join(root, "userdata");
+                    if (!Directory.Exists(userdata)) continue;
+                    foreach (var user in Directory.GetDirectories(userdata)) {
+                        var clip = Path.Join(user, "gamerecordings", "clips", clipId);
+                        if (Directory.Exists(clip)) return clip;
+                    }
+                }
+            }
+            catch (Exception e) {
+                Logger.WriteLine($"Could not look for {clipId}: {e.Message}");
+            }
+            return null;
+        }
+
+        /// <summary>Writes a clip of one recording as a video, without encoding it again.</summary>
+        static async Task<bool> Remux(string folder, string path) {
+            try {
+                if (folder == null || !Directory.Exists(Path.Join(folder, "video"))) return false;
+                var manifests = Directory.GetFiles(Path.Join(folder, "video"), "session.mpd", SearchOption.AllDirectories);
+                // of more than one, only Steam knows how they join
+                if (manifests.Length != 1) return false;
+                var ffmpeg = new ProcessStartInfo {
+                    FileName = Path.Join(Functions.GetFFmpegFolder(), "ffmpeg"),
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                };
+                foreach (var argument in new[] { "-v", "error", "-y", "-i", manifests[0], "-c", "copy", path }) ffmpeg.ArgumentList.Add(argument);
+                using var process = Process.Start(ffmpeg);
+                await process.WaitForExitAsync();
+                return process.ExitCode == 0 && File.Exists(path) && new FileInfo(path).Length > 0;
+            }
+            catch (Exception e) {
+                Logger.WriteLine($"Could not put the clip together: {e.Message}");
+                return false;
+            }
+        }
+
+        public override void LostFocus() {
+        }
+
+        public override void GainedFocus() {
+        }
+
+        public override bool? TrySaveReplayBufferAndBookmarks() {
+            return null;
+        }
+    }
+}
+#endif
