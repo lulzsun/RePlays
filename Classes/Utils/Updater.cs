@@ -11,7 +11,18 @@ using static RePlays.Utils.Functions;
 
 namespace RePlays.Utils {
     internal sealed class Updater {
+#if WINDOWS
         public static string currentVersion = "?";
+#else
+        // velopack only knows the version of an install it made, which a flatpak is not.
+        // the publish writes the version next to the executable instead
+        public static string currentVersion = ReadVersionFile();
+
+        static string ReadVersionFile() {
+            try { return File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "version.txt")).Trim(); }
+            catch { return "?"; }
+        }
+#endif
         public static string latestVersion = "Offline";
         public static bool applyingUpdate { get; internal set; }
         // the release channel this build was made for (UpdateChannel property in RePlays.csproj)

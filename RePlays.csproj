@@ -175,6 +175,11 @@
     <Copy SourceFiles="@(_license)" DestinationFolder="$(PublishDir)" />
   </Target>
 
+  <!-- the assembly carries no version, and velopack, which knows it on Windows, is not part of a Linux install -->
+  <Target Name="WriteVersionFile" AfterTargets="Publish" Condition=" '$(TargetLinux)' == 'true' ">
+    <WriteLinesToFile File="$(PublishDir)version.txt" Lines="$(Version)" Overwrite="true" />
+  </Target>
+
   <Target Name="Package" AfterTargets="Publish" Condition=" '$(Configuration)' == 'Release' And '$(TargetLinux)' != 'true' ">
     <!-- velopack (the vpk tool pinned in .config/dotnet-tools.json) turns the publish folder into a
          setup executable and a full package, plus a delta package when the previous full package is
