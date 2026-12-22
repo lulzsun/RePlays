@@ -123,6 +123,10 @@ class Plugin:
             decky.logger.warning("RePlays (%s) is not installed", APP_ID)
             return False
         if self.process is None or self.process.poll() is not None:
+            # lets RePlays update itself: it asks flatpak to, and nothing in a gamescope
+            # session can put flatpak's question about that to the user
+            subprocess.run([flatpak, "permission-set", "flatpak", "updates", APP_ID, "yes"], env=_env(),
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             log = open(os.path.join(decky.DECKY_PLUGIN_LOG_DIR, "replays.log"), "w")
             self.process = subprocess.Popen(
                 [flatpak, "run", APP_ID, "--headless"], env=_env(), stdout=log, stderr=subprocess.STDOUT
@@ -142,13 +146,15 @@ class Plugin:
         if self.process is None:
             return False
         flatpak = _flatpak()
-        if flatpak and self.process.poll() is None:
-            # ends everything in the sandbox, which ending "flatpak run" alone may not
+        if flatpak:
+            # ends everything in the sandbox, which ending "flatpak run" alone may not. RePlays
+            # may also have restarted itself since, and no longer be the process started here
             subprocess.run([flatpak, "kill", APP_ID], env=_env(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            try:
-                self.process.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                self.process.kill()
+            if self.process.poll() is None:
+                try:
+                    self.process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    self.process.kill()
         self.process = None
         decky.logger.info("Stopped RePlays")
         return True

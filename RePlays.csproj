@@ -119,6 +119,8 @@
     <!-- Pure-managed Zstandard, for decompressing Deadlock match metadata bodies from
          the Steam http cache. zstd is not in System.IO.Compression on any .NET release. -->
     <PackageReference Include="ZstdSharp.Port" Version="0.8.8" />
+    <!-- D-Bus, for asking flatpak to update RePlays -->
+    <PackageReference Include="Tmds.DBus.Protocol" Version="0.95.2" Condition="'$(TargetLinux)' == 'true'" />
   </ItemGroup>
   
   <ItemGroup>

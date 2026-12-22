@@ -158,7 +158,10 @@ namespace RePlays.Utils {
         const string flatpakVersionUrl = "https://lulzsun.github.io/RePlays/flatpak/version.txt";
         const string releasesUrl = "https://api.github.com/repos/lulzsun/RePlays/releases?per_page=20";
 
-        // flatpak installs the update itself, so this only finds out whether there is one
+        // an update that flatpak installed, which a restart puts to use
+        static bool flatpakUpdated;
+
+        // the check is RePlays's own, the install is flatpak's, asked for through its portal
         static async Task CheckFlatpak(bool forceUpdate) {
             try {
                 if (forceUpdate) WebInterface.DisplayToast("CheckUpdateProgress", "Checking for updates", "Update", "none", (long)40, (long)100);
@@ -187,8 +190,42 @@ namespace RePlays.Utils {
                     return;
                 }
                 Logger.WriteLine($"Version {latestVersion} is available, current version is {currentVersion}");
-                if (forceUpdate) WebInterface.DisplayModal($"Version {latestVersion} is available. Update RePlays with your software centre or `flatpak update`.", "Update", "info");
-                else if (SettingsService.Settings.generalSettings.update != "none") WebInterface.DisplayToast("ManualUpdate", "New version available!", "Update", "info");
+                if (SettingsService.Settings.generalSettings.update == "none" && !forceUpdate) return;
+                if (SettingsService.Settings.generalSettings.update != "automatic" && !forceUpdate) {
+                    WebInterface.DisplayToast("ManualUpdate", "New version available!", "Update", "info");
+                    return;
+                }
+                if (!FlatpakPortal.IsFlatpak) {
+                    if (forceUpdate) WebInterface.DisplayModal($"Version {latestVersion} is available, but this copy of RePlays is not a flatpak and cannot update itself.", "Update", "info");
+                    return;
+                }
+
+                WebInterface.DestroyToast("ManualUpdate");
+                applyingUpdate = true;
+                try {
+                    flatpakUpdated |= await FlatpakPortal.Update(progressValue => {
+                        try { WebInterface.DisplayToast("UpdateProgress", "Downloading update", "Updating", "none", (long)progressValue, (long)100); }
+                        catch (Exception exception) { Logger.WriteLine($"Failed to display update progress: {exception.Message}"); }
+                    });
+                }
+                catch (Exception exception) {
+                    // most likely nothing could ask the user for the permission, as in a gamescope session
+                    Logger.WriteLine($"Flatpak could not update RePlays: {exception.Message}");
+                    WebInterface.DestroyToast("UpdateProgress");
+                    if (forceUpdate) WebInterface.DisplayModal($"Version {latestVersion} is available, but RePlays could not install it ({exception.Message}). Update it with your software centre or `flatpak update`.", "Update", "warning");
+                    else WebInterface.DisplayToast("ManualUpdate", "New version available!", "Update", "info");
+                    return;
+                }
+                finally {
+                    applyingUpdate = false;
+                }
+                WebInterface.DestroyToast("UpdateProgress");
+                if (!flatpakUpdated) {
+                    Logger.WriteLine("Flatpak found nothing to update");
+                    return;
+                }
+                Logger.WriteLine($"Update to version {latestVersion} installed, it is used from the next restart");
+                WebInterface.DisplayModal("New update downloaded! Click Confirm to restart and complete the update.", "Update", "update", "/restart");
             }
             catch (Exception exception) {
                 Logger.WriteLine("Error: Issue fetching update releases: " + exception.ToString());
@@ -216,6 +253,21 @@ namespace RePlays.Utils {
         // restarts RePlays, installing a downloaded update on the way if there is one waiting
         public static void Restart() {
             try {
+#if !WINDOWS
+                var arguments = Functions.GetProgramArgs() ?? [];
+                // delayed a moment so this instance is gone by the time the new one starts
+                string[] command = ["/bin/sh", "-c", "sleep 1; exec \"$0\" \"$@\"", FlatpakPortal.IsFlatpak ? "/app/bin/replays" : Environment.ProcessPath, .. arguments];
+                if (FlatpakPortal.IsFlatpak) {
+                    // only the portal can start the version an update installed
+                    Logger.WriteLine(flatpakUpdated ? "Restarting into the installed update" : "Restarting RePlays");
+                    FlatpakPortal.Spawn(command).GetAwaiter().GetResult();
+                }
+                else {
+                    var start = new ProcessStartInfo { FileName = command[0], UseShellExecute = false };
+                    foreach (var argument in command[1..]) start.ArgumentList.Add(argument);
+                    Process.Start(start);
+                }
+#else
                 manager ??= CreateManager();
                 if (manager.IsInstalled && IsSquirrelLayout()) {
                     // "Update.exe start" performs the one time migration to the velopack layout,
@@ -244,6 +296,7 @@ namespace RePlays.Utils {
                         WindowStyle = ProcessWindowStyle.Hidden
                     });
                 }
+#endif
             }
             catch (Exception exception) {
                 // better to keep the current instance running than to exit without a replacement
