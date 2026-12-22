@@ -9,6 +9,15 @@ const Gamepad = {
   },
 
   init: function () {
+    // Steam's browser shows a page no pads, so the Decky plugin passes the buttons on through
+    // remote(). Its page is told apart by the id in its title, which a reload has to keep.
+    const decky = new URLSearchParams(location.search).get('decky');
+    if (decky !== null) sessionStorage.setItem('decky', decky);
+    if (sessionStorage.getItem('decky') !== null) {
+      document.title = `RePlays (Decky ${sessionStorage.getItem('decky')})`;
+      document.documentElement.toggleAttribute('data-decky', true);
+    }
+
     navigator.getGamepads();
 
     window.addEventListener("gamepadconnected", (e) => {
@@ -52,6 +61,22 @@ const Gamepad = {
         });
       }
     });
+  },
+
+  // A button of a pad this page cannot see, by its index on a standard pad. Says whether the
+  // press did anything, which for B is whether there was something to go back from.
+  remote: function (buttonIndex, pressed, repeat) {
+    if (!pressed) {
+      this.buttonUnpressed(buttonIndex);
+      return true;
+    }
+    const direction = { 12: 'up', 13: 'down', 14: 'left', 15: 'right' }[buttonIndex];
+    if (repeat) {
+      if (direction !== undefined) this.move(direction);
+      return true;
+    }
+    this.buttons[buttonIndex] = false;
+    return this.buttonPressed(buttonIndex) !== false;
   },
 
   // A pad is a cursorless input, so it takes the page out of pointer mode; see setInputMode.
@@ -117,8 +142,7 @@ const Gamepad = {
       case 1:
         // cancel: the pad's counterpart to Escape
         console.log(`Button B pressed`);
-        goBack();
-        break;
+        return goBack();
       case 2:
       case 3:
       case 9:

@@ -12,12 +12,6 @@ using System.Xml.Linq;
 
 
 
-#if !WINDOWS
-using RePlays.Recorders;
-using System.Runtime.InteropServices;
-using System.Text;
-using System.Threading;
-#endif
 using static RePlays.Utils.Functions;
 
 namespace RePlays.Services {
@@ -285,6 +279,88 @@ namespace RePlays.Services {
             }
             return isGame;
         }
+
+#if !WINDOWS
+        /// <summary>
+        /// Decides whether a window (or the app of a gamescope session) is a game, and records it
+        /// when the recording mode allows. The process behind a window is often out of reach
+        /// (a flatpak sees no other processes, and Steam runs games in a container of its own),
+        /// so the Steam app id or the window class stands in for the executable.
+        /// </summary>
+        public static bool LinuxGameDetected(LinuxWindows.Window window, bool autoRecord = true) {
+            if (RecordingService.IsRecording) return false;
+
+            string exe = "";
+            bool sandboxed = File.Exists("/.flatpak-info");
+            if (!sandboxed && window.Pid > 0) {
+                try {
+                    exe = File.ResolveLinkTarget($"/proc/{window.Pid}/exe", true)?.FullName ?? "";
+                    if (Regex.IsMatch(exe, @".*(?:/wine64-preloader|/wine-preloader|/wine64|/wine)$")) {
+                        string cmdLine = File.ReadAllText($"/proc/{window.Pid}/cmdline").Replace('\0', ' ');
+                        Match match = Regex.Match(cmdLine, @"[A-Za-z]:[\\\/](.+?\.exe)");
+                        if (match.Success) exe = ("/" + match.Groups[1].Value).Replace("\\", "/");
+                    }
+                }
+                catch {
+                    exe = "";
+                }
+            }
+            if (exe == "") exe = window.SteamAppId != 0 ? "steam_app_" + window.SteamAppId : window.ClassName;
+            if (exe == "") return false;
+
+            var details = $"[{window.Handle}][{window.ClassName}][{exe}][{window.Width}x{window.Height}][{window.Title}]";
+            if (autoRecord) {
+                if (IsMatchedNonGame(exe)) return false;
+                string[] names = [window.ClassName.ToLower(), window.Title.ToLower(), Path.GetFileNameWithoutExtension(exe).ToLower()];
+                if (classBlacklist.Any(word => names.Any(name => name.Contains(word) || name.Replace(" ", "").Contains(word)))) return false;
+            }
+
+            var gameDetection = IsMatchedGame(exe);
+            bool whitelistMode = SettingsService.Settings.captureSettings.recordingMode == "whitelist";
+            bool isGame = gameDetection.isGame;
+            if (!isGame && !whitelistMode) {
+                // launched by Steam, or with a window class only game engines use
+                isGame = window.SteamAppId != 0 || classWhitelist.Any(c => window.ClassName.ToLower().Contains(c));
+            }
+            if (autoRecord && !isGame) return false;
+
+            UserWhitelisted = SettingsService.Settings.detectionSettings.whitelist.Any(game => string.Equals(game.gameExe, exe, StringComparison.OrdinalIgnoreCase));
+            // a gamescope app has the whole screen, a window has to look like a game's
+            if (autoRecord && !LinuxWindows.IsGamescope && !UserWhitelisted) {
+                if (window.Width <= 69 || window.Height <= 69) return false;
+                if (!IsValidAspectRatio(window.Width, window.Height)) {
+                    Logger.WriteLine($"Found game window {details}, but invalid resolution, ignoring start capture.");
+                    return false;
+                }
+            }
+
+            string gameTitle = gameDetection.isGame ? gameDetection.gameTitle : null;
+            if (string.IsNullOrWhiteSpace(gameTitle) && window.SteamAppId != 0) gameTitle = LinuxWindows.GetSteamAppName(window.SteamAppId);
+            if (string.IsNullOrWhiteSpace(gameTitle)) gameTitle = window.Title.Trim();
+            if (string.IsNullOrWhiteSpace(gameTitle)) gameTitle = Path.GetFileNameWithoutExtension(exe);
+
+            bool allowed = !autoRecord || SettingsService.Settings.captureSettings.recordingMode is "automatic" or "whitelist";
+            Logger.WriteLine($"{(allowed ? "Starting capture for" : "Ready to capture")} application: {details} as '{gameTitle}'");
+            // sessions are told apart by a process id, which a window here may come without
+            int pid = !sandboxed && window.Pid > 0 ? window.Pid : Math.Max(1, (int)(window.Handle & 0x7fffffff));
+            RecordingService.SetCurrentSession(pid, window.Handle, gameTitle, exe, gameDetection.forceDisplayCapture);
+            if (allowed && autoRecord) RecordingService.StartRecording(false);
+            return true;
+        }
+
+        /// <summary>
+        /// Prepares a recording started by hand: of the game on screen or the active window, and
+        /// of the desktop when there is neither (a Wayland window is not visible to RePlays).
+        /// </summary>
+        public const string DesktopSession = "desktop";
+
+        public static bool LinuxManualRecord() {
+            var window = LinuxWindows.GetActive();
+            if (window != null && LinuxGameDetected(window, autoRecord: false)) return true;
+            RecordingService.SetCurrentSession(1, 1, "Desktop", DesktopSession);
+            return true;
+        }
+#endif
 
         public static bool HasBadWordInClassName(IntPtr windowHandle) {
             var className = WindowService.GetClassName(windowHandle);

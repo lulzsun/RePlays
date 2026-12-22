@@ -5,12 +5,17 @@
     <Configurations>Debug;Release;ReleaseWithSymbols</Configurations>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(OS)' == 'Windows_NT'">
+  <!-- the linux build is made on linux, or anywhere with -r linux-x64 -->
+  <PropertyGroup>
+    <TargetLinux Condition="'$(OS)' != 'Windows_NT' Or $(RuntimeIdentifier.StartsWith('linux'))">true</TargetLinux>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(TargetLinux)' != 'true'">
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(OS)' != 'Windows_NT'">
+  <PropertyGroup Condition="'$(TargetLinux)' == 'true'">
     <TargetFramework>net8.0</TargetFramework>
     <UseWindowsForms>false</UseWindowsForms>
   </PropertyGroup>
@@ -82,6 +87,9 @@
     <Content Remove="**\*.json" />
     <None Remove="$(SpaRoot)**" />
     <None Remove="obs-studio-build\**" />
+    <None Remove="decky\**;packaging\**" />
+    <Content Remove="decky\**;packaging\**" />
+    <Compile Remove="decky\**;packaging\**" />
     <None Include="$(SpaRoot)**" Exclude="$(SpaRoot)node_modules\**" />
   </ItemGroup>
 
@@ -150,8 +158,8 @@
       </ResolvedFileToPublish>
     </ItemGroup>
 
-    <!-- Include libobs in the publish output -->
-    <ItemGroup>
+    <!-- Include libobs in the publish output (the linux build gets its libobs from the flatpak) -->
+    <ItemGroup Condition="'$(TargetLinux)' != 'true'">
       <DistFiles5 Include="$(OBSBuildPath)\**" />
       <ResolvedFileToPublish Include="@(DistFiles5->'%(FullPath)')" Exclude="@(ResolvedFileToPublish)">
         <RelativePath>%(RecursiveDir)%(Filename)%(Extension)</RelativePath>
@@ -167,7 +175,7 @@
     <Copy SourceFiles="@(_license)" DestinationFolder="$(PublishDir)" />
   </Target>
 
-  <Target Name="Package" AfterTargets="Publish" Condition=" '$(Configuration)' == 'Release' ">
+  <Target Name="Package" AfterTargets="Publish" Condition=" '$(Configuration)' == 'Release' And '$(TargetLinux)' != 'true' ">
     <!-- velopack (the vpk tool pinned in .config/dotnet-tools.json) turns the publish folder into a
          setup executable and a full package, plus a delta package when the previous full package is
          present in the output folder (the workflows download it first). it also writes the

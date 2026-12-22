@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.lulzsun.RePlays</id>
+  <name>RePlays</name>
+  <summary>Record, review and clip your gameplay</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <developer id="io.github.lulzsun">
+    <name>lulzsun</name>
+  </developer>
+  <description>
+    <p>RePlays records your games automatically and lets you review, clip and share the recordings.</p>
+  </description>
+  <launchable type="desktop-id">io.github.lulzsun.RePlays.desktop</launchable>
+  <url type="homepage">https://github.com/lulzsun/RePlays</url>
+  <url type="bugtracker">https://github.com/lulzsun/RePlays/issues</url>
+  <content_rating type="oars-1.1" />
+</component>

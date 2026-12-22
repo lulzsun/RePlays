@@ -186,7 +186,15 @@ namespace RePlays.Utils {
             lock (cfgFolderLock) {
                 if (cfgFolder != null) return cfgFolder;
                 var legacyDir = Path.GetFullPath(Path.Join(GetStartupPath(), @"../cfg/"));
+#if WINDOWS
                 var installed = File.Exists(Path.Join(GetStartupPath(), @"../Update.exe"));
+#elif DEBUG
+                var installed = false;
+#else
+                // a packaged build (the flatpak) sits in a read-only folder: ~/.config/RePlays,
+                // which inside the flatpak is ~/.var/app/io.github.lulzsun.RePlays/config/RePlays
+                var installed = true;
+#endif
                 if (!installed) {
                     Directory.CreateDirectory(legacyDir);
                     return cfgFolder = legacyDir;
@@ -266,6 +274,30 @@ namespace RePlays.Utils {
             return folderName;
         }
 
+#if !WINDOWS
+        static List<(string name, string label)> ListPulseDevices(string kind) {
+            List<(string, string)> devices = [];
+            try {
+                using Process pactl = Process.Start(new ProcessStartInfo("pactl", $"-f json list {kind}") {
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                });
+                string output = pactl.StandardOutput.ReadToEnd();
+                pactl.WaitForExit(5000);
+                foreach (var device in JsonDocument.Parse(output).RootElement.EnumerateArray()) {
+                    string name = device.GetProperty("name").GetString();
+                    string label = device.TryGetProperty("description", out var description) ? description.GetString() : name;
+                    if (!string.IsNullOrEmpty(name)) devices.Add((name, label));
+                }
+            }
+            catch (Exception e) {
+                Logger.WriteLine($"Could not list audio {kind} with pactl: {e.Message}");
+            }
+            return devices;
+        }
+#endif
+
         public static void GetAudioDevices() {
             var outputCache = SettingsService.Settings.captureSettings.outputDevicesCache;
             var inputCache = SettingsService.Settings.captureSettings.inputDevicesCache;
@@ -297,7 +329,12 @@ namespace RePlays.Utils {
                 }
             }
 #else
-            // TODO: Get audio devices on Linux
+            // PulseAudio's names (PipeWire answers to them too). an output is recorded through
+            // its monitor source, which is what libobs's pulse_output_capture wants
+            foreach (var (name, label) in ListPulseDevices("sinks")) outputCache.Add(new(name + ".monitor", label, false));
+            foreach (var (name, label) in ListPulseDevices("sources")) {
+                if (!name.EndsWith(".monitor")) inputCache.Add(new(name, label, true, false));
+            }
 #endif
             if (SettingsService.Settings.captureSettings.inputDevices.Count == 0) {
                 SettingsService.Settings.captureSettings.inputDevices.Add(inputCache[0]);
@@ -951,33 +988,29 @@ namespace RePlays.Utils {
 
         public static string? GetGpuManufacturer() {
 #if !WINDOWS
-                try {
-                    ProcessStartInfo psi = new ProcessStartInfo {
-                        FileName = "lspci",
-                        Arguments = "-nn | grep VGA",
-                        RedirectStandardOutput = true,
-                        UseShellExecute = false,
-                        CreateNoWindow = true
+            // the vendor ids of the graphics cards, the one the firmware booted with first
+            try {
+                string found = null;
+                foreach (var card in Directory.GetDirectories("/sys/class/drm", "card?")) {
+                    string vendorFile = Path.Join(card, "device/vendor");
+                    if (!File.Exists(vendorFile)) continue;
+                    string vendor = File.ReadAllText(vendorFile).Trim().ToLower() switch {
+                        "0x10de" => "NVIDIA",
+                        "0x1002" => "AMD",
+                        "0x8086" => "Intel",
+                        _ => null,
                     };
-                    using (Process proc = new Process { StartInfo = psi }) {
-                        proc.Start();
-                        string output = proc.StandardOutput.ReadToEnd();
-                        proc.WaitForExit();
-                        if (output.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase)) {
-                            return "NVIDIA";
-                        }
-                        else if (output.Contains("AMD", StringComparison.OrdinalIgnoreCase) || output.Contains("ATI", StringComparison.OrdinalIgnoreCase)) {
-                            return "AMD";
-                        }
-                        else if (output.Contains("Intel", StringComparison.OrdinalIgnoreCase)) {
-                            return "Intel";
-                        }
-                    }
+                    if (vendor == null) continue;
+                    string bootVga = Path.Join(card, "device/boot_vga");
+                    if (File.Exists(bootVga) && File.ReadAllText(bootVga).Trim() == "1") return vendor;
+                    found ??= vendor;
                 }
-                catch (Exception ex) {
-                    Logger.WriteLine($"Error detecting GPU type on Linux: {ex.Message}");
-                }
-                return null;
+                return found;
+            }
+            catch (Exception ex) {
+                Logger.WriteLine($"Error detecting GPU type on Linux: {ex.Message}");
+            }
+            return null;
 #else
             try {
                 using (var searcher = new ManagementObjectSearcher("SELECT * FROM Win32_VideoController")) {

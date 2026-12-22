@@ -386,9 +386,26 @@ namespace RePlays.Classes.Utils {
                             await RenderPlayer(context, context.Request.Query["video"]);
                         });
 
+                        // What the record keybind does, for where there is no keyboard to press it on
+                        routes.MapPost("recording/start", async context => {
+                            RecordingService.StartRecording(true);
+                            await Respond(context);
+                        });
+
                         routes.MapPost("recording/stop", async context => {
                             RecordingService.StopRecording(true);
                             await Respond(context);
+                        });
+
+                        // For what shows the recording from outside the interface, such as the Decky plugin
+                        routes.MapGet("recording/status", async context => {
+                            var recording = RecordingService.IsRecording;
+                            context.Response.ContentType = "application/json";
+                            await context.Response.WriteAsync(System.Text.Json.JsonSerializer.Serialize(new {
+                                recording,
+                                game = recording ? RecordingService.GetCurrentSession().GameTitle : null,
+                                seconds = recording ? RecordingService.GetTotalRecordingTimeInSeconds() : 0,
+                            }));
                         });
 
                         // Confirmed from the modal that announces a downloaded update
@@ -818,6 +835,23 @@ namespace RePlays.Classes.Utils {
                             SetCustomUploaderList(context, items);
                             await Respond(context);
                         });
+
+#if !WINDOWS
+                        // Decky Loader downloads the helper plugin from here, see DeckyService
+                        routes.MapGet("decky/" + DeckyService.PluginName + ".zip", async context => {
+                            if (!File.Exists(DeckyService.PluginZip)) {
+                                context.Response.StatusCode = StatusCodes.Status404NotFound;
+                                return;
+                            }
+                            context.Response.ContentType = "application/zip";
+                            await context.Response.SendFileAsync(DeckyService.PluginZip);
+                        });
+
+                        routes.MapPost("settings/general/decky", async context => {
+                            await DeckyService.Offer(true);
+                            await RenderSettingsPage(context, "general");
+                        });
+#endif
 
                         // Anything not matched above (static files are served earlier in the
                         // pipeline) does not exist

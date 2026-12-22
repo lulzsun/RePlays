@@ -1,0 +1,154 @@
+"""Backend of the RePlays plugin for Decky Loader.
+
+RePlays is a desktop app (a flatpak). A Game Mode session starts no desktop apps, so this
+starts it there, without a window, and stops it again when the plugin is unloaded. The
+plugin's panel then opens RePlays's web interface in Steam's browser.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import shutil
+import subprocess
+import time
+import urllib.request
+
+import decky
+
+APP_ID = "io.github.lulzsun.RePlays"
+URL = "http://127.0.0.1:3001/"
+
+
+def _env() -> dict:
+    """The user's session environment, which Decky runs its plugins without."""
+    env = dict(os.environ)
+    # Decky's own bundled libraries, which would break the programs started from here
+    original = env.pop("LD_LIBRARY_PATH_ORIG", None)
+    env.pop("LD_LIBRARY_PATH", None)
+    if original:
+        env["LD_LIBRARY_PATH"] = original
+    runtime_dir = env.setdefault("XDG_RUNTIME_DIR", "/run/user/%d" % os.getuid())
+    env.setdefault("DBUS_SESSION_BUS_ADDRESS", "unix:path=%s/bus" % runtime_dir)
+    # Steam's own X display in a gamescope session
+    env.setdefault("DISPLAY", ":0")
+    env.setdefault("XDG_CURRENT_DESKTOP", "gamescope")
+    return env
+
+
+def _flatpak() -> str | None:
+    return shutil.which("flatpak") or ("/usr/bin/flatpak" if os.path.exists("/usr/bin/flatpak") else None)
+
+
+def _is_running() -> bool:
+    try:
+        with urllib.request.urlopen(URL, timeout=2) as response:
+            return response.status == 200
+    except Exception:
+        return False
+
+
+def _recording(action: str | None = None) -> dict:
+    """Starts or stops the recording when asked to, then says what is being recorded."""
+    try:
+        if action:
+            # the header is what RePlays tells its own interface's requests by
+            request = urllib.request.Request(URL + "recording/" + action, data=b"", headers={"HX-Request": "true"})
+            urllib.request.urlopen(request, timeout=30).close()
+        # the recording starts and ends a moment after it is asked to
+        for _ in range(20 if action else 1):
+            with urllib.request.urlopen(URL + "recording/status", timeout=2) as response:
+                status = json.load(response)
+            if not action or status["recording"] == (action == "start"):
+                break
+            time.sleep(0.5)
+        return status
+    except Exception:
+        return {"recording": False, "game": None, "seconds": 0}
+
+
+def _is_installed() -> bool:
+    flatpak = _flatpak()
+    if not flatpak:
+        return False
+    result = subprocess.run([flatpak, "info", APP_ID], env=_env(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return result.returncode == 0
+
+
+class Plugin:
+    process: subprocess.Popen | None = None
+
+    watcher: asyncio.Task | None = None
+
+    async def _main(self):
+        self.watcher = asyncio.get_running_loop().create_task(self._watch())
+        await self.start()
+
+    async def _unload(self):
+        if self.watcher:
+            self.watcher.cancel()
+        await self.stop()
+
+    async def _watch(self):
+        """Tells the frontend when a recording starts or ends, for it to show a notification."""
+        loop = asyncio.get_running_loop()
+        last = None
+        while True:
+            status = await loop.run_in_executor(None, _recording)
+            if last is not None and status["recording"] != last["recording"]:
+                # one that ended no longer says which game it was of
+                await decky.emit("recording_changed", status["recording"], (status if status["recording"] else last)["game"])
+            last = status
+            await asyncio.sleep(1)
+
+    async def status(self) -> dict:
+        loop = asyncio.get_running_loop()
+        running = await loop.run_in_executor(None, _is_running)
+        installed = running or await loop.run_in_executor(None, _is_installed)
+        return {"installed": installed, "running": running, "url": URL}
+
+    async def recording(self) -> dict:
+        return await asyncio.get_running_loop().run_in_executor(None, _recording)
+
+    async def set_recording(self, on: bool) -> dict:
+        return await asyncio.get_running_loop().run_in_executor(None, _recording, "start" if on else "stop")
+
+    async def start(self) -> bool:
+        """Starts RePlays unless it already runs, and waits for its interface."""
+        loop = asyncio.get_running_loop()
+        if await loop.run_in_executor(None, _is_running):
+            return True
+        flatpak = _flatpak()
+        if not flatpak or not await loop.run_in_executor(None, _is_installed):
+            decky.logger.warning("RePlays (%s) is not installed", APP_ID)
+            return False
+        if self.process is None or self.process.poll() is not None:
+            log = open(os.path.join(decky.DECKY_PLUGIN_LOG_DIR, "replays.log"), "w")
+            self.process = subprocess.Popen(
+                [flatpak, "run", APP_ID, "--headless"], env=_env(), stdout=log, stderr=subprocess.STDOUT
+            )
+            decky.logger.info("Started RePlays, pid %d", self.process.pid)
+        for _ in range(30):
+            await asyncio.sleep(1)
+            if await loop.run_in_executor(None, _is_running):
+                return True
+            if self.process.poll() is not None:
+                decky.logger.error("RePlays exited with code %s", self.process.returncode)
+                return False
+        return False
+
+    async def stop(self) -> bool:
+        """Stops RePlays if this plugin started it."""
+        if self.process is None:
+            return False
+        flatpak = _flatpak()
+        if flatpak and self.process.poll() is None:
+            # ends everything in the sandbox, which ending "flatpak run" alone may not
+            subprocess.run([flatpak, "kill", APP_ID], env=_env(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            try:
+                self.process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
+        self.process = None
+        decky.logger.info("Stopped RePlays")
+        return True

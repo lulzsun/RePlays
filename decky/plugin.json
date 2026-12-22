@@ -1,0 +1,11 @@
+{
+  "name": "RePlays",
+  "author": "lulzsun",
+  "flags": [],
+  "api_version": 1,
+  "publish": {
+    "tags": ["recording", "clips", "replays"],
+    "description": "Runs RePlays in Game Mode and opens its interface.",
+    "image": ""
+  }
+}

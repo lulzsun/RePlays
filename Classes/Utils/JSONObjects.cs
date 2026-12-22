@@ -118,6 +118,8 @@ namespace RePlays.Utils {
         private bool _closeToTray = true;
         public bool closeToTray { get { return _closeToTray; } set { _closeToTray = value; } }
         public bool lanAccess { get; set; }
+        // linux: the version of the Decky plugin that Decky Loader was last asked to install
+        public string deckyOfferedVersion { get; set; } = "";
         private string _theme = "system";
         public string theme { get { return _theme.ToLower(); } set { _theme = value; } }
         private string _update = "automatic";
@@ -174,6 +176,10 @@ namespace RePlays.Utils {
     }
 
     public class CaptureSettings {
+        // linux: what the desktop's screencast portal hands out once the user picked what to
+        // share, so that later recordings start without asking again
+        public string portalRestoreToken { get; set; } = "";
+
         private string _recordingMode = "automatic";
         public string recordingMode { get { return _recordingMode; } set { _recordingMode = value; } }
 

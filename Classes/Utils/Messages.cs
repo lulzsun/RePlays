@@ -87,7 +87,9 @@ namespace RePlays.Utils {
                 case "BrowserReady": {
                         GetAudioDevices();
                         WebServer.Start();
+#if WINDOWS
                         WindowsInterface.webView2.CoreWebView2.Navigate(GetRePlaysURI());
+#endif
                         break;
                     }
                 default:

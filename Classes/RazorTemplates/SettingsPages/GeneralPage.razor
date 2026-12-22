@@ -40,6 +40,13 @@
 	if (lanAddress != null) lanAddress += $":{WebServer.Port}";
 	var lanName = WebServer.OnDefaultPort ? MdnsResponder.HostName : $"{MdnsResponder.HostName}:{WebServer.Port}";
 
+	// Only where Decky Loader runs, see DeckyService
+	string deckyStatus = null;
+#if !WINDOWS
+	if (DeckyService.Status is not ("absent" or "unavailable"))
+		deckyStatus = DeckyService.Status is "installed" or "offered" or "failed" ? DeckyService.Status : "available";
+#endif
+
 	var isVersioned = settings.currentVersion != "?" && settings.latestVersion != "Offline";
 	var hasUpdate = isVersioned && settings.currentVersion != settings.latestVersion;
 }
@@ -65,6 +72,23 @@
 			else {
 				<span class="label-text" hx-t="settings.general.lanAccess.unavailable" hx-ext="i18n" />
 			}
+		</div>
+	}
+
+	@if (deckyStatus != null) {
+		<h2 class="label-text font-bold pt-4 pb-1" hx-t="settings.general.decky" hx-ext="i18n" />
+		<div class="label">
+			<span class="flex flex-col">
+				<span class="label-text font-semibold" hx-t="settings.general.decky.plugin" hx-ext="i18n" />
+				<span class="label-text text-xs opacity-70" hx-t="settings.general.decky.plugin.hint" hx-ext="i18n" />
+			</span>
+			<span class="flex items-center gap-2">
+				<span class="label-text" hx-t="@($"settings.general.decky.{deckyStatus}")" hx-ext="i18n" />
+				@if (deckyStatus != "installed") {
+					<button class="btn btn-xs focusable" type="button" hx-post="/settings/general/decky" hx-swap="none"
+							hx-t="settings.general.decky.install" hx-ext="i18n" />
+				}
+			</span>
 		</div>
 	}
 

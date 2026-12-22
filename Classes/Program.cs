@@ -78,7 +78,11 @@ namespace RePlays {
                 .Run();
 
             // prevent multiple instances
+#if WINDOWS
             var mutex = new Mutex(true, @"Global\RePlays", out var createdNew);
+#else
+            var createdNew = LinuxInterface.TryBecomeInstance();
+#endif
             if (!createdNew) {
                 Logger.WriteLine("RePlays is already running! Exiting the application and bringing the other instance to foreground.");
                 try {
@@ -132,20 +136,17 @@ namespace RePlays {
             (Process.GetCurrentProcess()).Kill(); // this is not a clean exit, need to look into why we can't cleanly exit
 #else
             Directory.SetCurrentDirectory(AppContext.BaseDirectory); //Necessary for libobs in debug(?)
-            SettingsService.LoadSettings();
-            SettingsService.SaveSettings();
-            // Serve video files/thumbnails to allow the frontend to use them
+            GetAudioDevices();
+            // the interface is a web page: the window below shows it, and so does a browser
             WebServer.Start();
-            Thread uiThread = new(LinuxInterface.Create);
-
-            try {
-                uiThread.SetApartmentState(ApartmentState.STA); //Set the thread to STA
-            }
-            catch (PlatformNotSupportedException ex) {
-                Logger.WriteLine("PlatformNotSupportedException: " + ex.Message);
-            }
-            uiThread.Start();
             RecordingService.Start(typeof(LibObsRecorder));
+            DeckyService.Start();
+
+            // --headless is for sessions without a desktop to put a window on, such as
+            // SteamOS's Game Mode, where the Decky plugin opens the interface instead
+            bool headless = args.Contains("--headless");
+            if (headless) Logger.WriteLine("Running headless, the interface is at " + GetRePlaysURI());
+            else new Thread(() => LinuxInterface.Create(!SettingsService.Settings.generalSettings.startMinimized)) { Name = "GTK" }.Start();
             ApplicationExitEvent.Wait();
 #endif
         }

@@ -1,0 +1,5 @@
+publish/
+build-dir/
+repo/
+.flatpak-builder/
+*.flatpak

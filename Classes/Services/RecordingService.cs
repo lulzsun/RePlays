@@ -86,6 +86,9 @@ namespace RePlays.Services {
         }
 
         private static bool HandleManualRecord() {
+#if !WINDOWS
+            return DetectionService.LinuxManualRecord();
+#else
             if (WindowService.GetForegroundWindow(out int processId, out nint hwid)) {
                 if (processId != 0 || hwid != 0) {
                     WindowService.GetExecutablePathFromProcessId(processId, out string executablePath);
@@ -95,6 +98,7 @@ namespace RePlays.Services {
                 return false;
             }
             return false;
+#endif
         }
 
         private static bool SetSessionDetails() {
@@ -122,10 +126,11 @@ namespace RePlays.Services {
                 return;
             }
 
-            IsPreRecording = true;
             bool result = true;
 
+            // before the session counts as starting: one that is cannot be replaced
             if (manual) result = HandleManualRecord();
+            IsPreRecording = true;
             if (result) result = await GetGoodWindowHandle();
             if (result) result = SetSessionDetails();
             if (result) result = await ActiveRecorder.StartRecording();

@@ -1,0 +1,174 @@
+# RePlays as a flatpak. The app itself is not compiled here: the "replays" module takes a
+# finished `dotnet publish -r linux-x64` folder (see build.sh), so the build needs no nuget
+# access. What is compiled here is libobs and the few libraries it needs beyond the runtime.
+app-id: io.github.lulzsun.RePlays
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+command: replays
+
+finish-args:
+  - --share=network
+  - --share=ipc
+  - --socket=wayland
+  # game windows are found through X11 (Xwayland), and the interface's window falls back to it
+  - --socket=x11
+  - --socket=pulseaudio
+  - --device=dri
+  # the gamescope stream is read straight from PipeWire, a gamescope session has no portal
+  - --filesystem=xdg-run/pipewire-0
+  - --filesystem=xdg-videos
+  # game names come from Steam's app manifests
+  - --filesystem=~/.local/share/Steam:ro
+  - --filesystem=~/.steam:ro
+  - --filesystem=/run/media:ro
+  - --talk-name=org.kde.StatusNotifierWatcher
+
+cleanup:
+  - /include
+  - /lib/pkgconfig
+  - /lib/cmake
+  - /share/man
+  - '*.a'
+  - '*.la'
+
+modules:
+  - name: x264
+    config-opts:
+      - --enable-shared
+      - --enable-pic
+      - --disable-cli
+    sources:
+      - type: git
+        url: https://code.videolan.org/videolan/x264.git
+        commit: b35605ace3ddf7c1a5d67a2eb553f034aef41d55
+
+  - name: jansson
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DJANSSON_BUILD_SHARED_LIBS=ON
+      - -DJANSSON_BUILD_DOCS=OFF
+      - -DJANSSON_EXAMPLES=OFF
+      - -DJANSSON_WITHOUT_TESTS=ON
+      - -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+    sources:
+      - type: git
+        url: https://github.com/akheron/jansson.git
+        tag: v2.14.1
+        commit: ed5cae4ed0621ef409510f94270c9f8f263736d0
+
+  - name: uthash
+    buildsystem: simple
+    build-commands:
+      - install -Dm644 -t /app/include src/*.h
+    sources:
+      - type: git
+        url: https://github.com/troydhanson/uthash.git
+        tag: v2.3.0
+        commit: e493aa90a2833b4655927598f169c31cfcdf7861
+
+  - name: simde
+    buildsystem: meson
+    config-opts:
+      - -Dtests=false
+    sources:
+      - type: git
+        url: https://github.com/simd-everywhere/simde.git
+        tag: v0.8.2
+        commit: 71fd833d9666141edcd1d3c109a80e228303d8d7
+
+  # obs's linux build scripts use KDE's cmake modules
+  - name: extra-cmake-modules
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DBUILD_TESTING=OFF
+      - -DBUILD_DOC=OFF
+      - -DBUILD_HTML_DOCS=OFF
+      - -DBUILD_MAN_DOCS=OFF
+      - -DBUILD_QTHELP_DOCS=OFF
+    cleanup:
+      - '*'
+    sources:
+      - type: git
+        url: https://invent.kde.org/frameworks/extra-cmake-modules.git
+        tag: v6.20.0
+        commit: d8d80bcc61341239519392eef1360c796bf25931
+
+  # only what RePlays loads: libobs, the capture, audio, encoder, filter and file output
+  # modules. the same version as the Windows build (build-libobs.cmd)
+  - name: obs-studio
+    buildsystem: cmake-ninja
+    builddir: true
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=RelWithDebInfo
+      - -DCMAKE_COMPILE_WARNING_AS_ERROR=OFF
+      - -DOBS_VERSION_OVERRIDE=32.0.2
+      - -DENABLE_FRONTEND=OFF
+      - -DENABLE_BROWSER=OFF
+      - -DENABLE_VLC=OFF
+      - -DENABLE_VST=OFF
+      - -DENABLE_SCRIPTING=OFF
+      - -DENABLE_AJA=OFF
+      - -DENABLE_DECKLINK=OFF
+      - -DENABLE_WEBSOCKET=OFF
+      - -DENABLE_WEBRTC=OFF
+      - -DENABLE_NEW_MPEGTS_OUTPUT=OFF
+      - -DENABLE_SERVICE_UPDATES=OFF
+      - -DENABLE_VIRTUALCAM=OFF
+      - -DENABLE_V4L2=OFF
+      - -DENABLE_FREETYPE=OFF
+      - -DENABLE_QSV11=OFF
+      - -DENABLE_JACK=OFF
+      - -DENABLE_ALSA=OFF
+      - -DENABLE_SNDIO=OFF
+      - -DENABLE_LIBFDK=OFF
+      - -DENABLE_RNNOISE=OFF
+      - -DENABLE_SPEEXDSP=OFF
+      - -DENABLE_RELOCATABLE=OFF
+      - -DENABLE_PIPEWIRE=ON
+      - -DENABLE_PULSEAUDIO=ON
+      - -DENABLE_WAYLAND=ON
+      - -DENABLE_NVENC=ON
+    sources:
+      - type: git
+        url: https://github.com/obsproject/obs-studio.git
+        tag: 32.0.2
+        commit: c025f210d36ada93c6b9ef2affd0f671b34c9775
+      - type: file
+        path: gamescope-capture.c
+        dest: plugins/linux-pipewire
+      - type: shell
+        commands:
+          - sed -i 's/^    formats\.c$/    formats.c\n    gamescope-capture.c/' plugins/linux-pipewire/CMakeLists.txt
+          - sed -i 's/^\tscreencast_portal_load();$/\tgamescope_capture_load();\n\tscreencast_portal_load();/' plugins/linux-pipewire/linux-pipewire.c
+          - sed -i 's/^#include "screencast-portal.h"$/#include "screencast-portal.h"\nvoid gamescope_capture_load(void);/' plugins/linux-pipewire/linux-pipewire.c
+          # the streaming outputs and services are not used, and would need mbedtls
+          - sed -i '/^add_obs_plugin(obs-outputs)$/d; /^add_obs_plugin(rtmp-services)$/d' plugins/CMakeLists.txt
+          - grep -q gamescope-capture.c plugins/linux-pipewire/CMakeLists.txt
+          - test "$(grep -c gamescope_capture_load plugins/linux-pipewire/linux-pipewire.c)" = 2
+
+  - name: replays
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/replays
+      - cp -a publish/. /app/replays/
+      - chmod +x /app/replays/RePlays
+      # libobs starts its helper programs from the folder of the running executable
+      - ln -s /app/bin/obs-ffmpeg-mux /app/bin/obs-nvenc-test /app/replays/
+      - install -Dm755 replays.sh /app/bin/replays
+      - install -Dm644 io.github.lulzsun.RePlays.desktop -t /app/share/applications
+      - install -Dm644 io.github.lulzsun.RePlays.metainfo.xml -t /app/share/metainfo
+      - install -Dm644 logo.svg /app/share/icons/hicolor/scalable/apps/io.github.lulzsun.RePlays.svg
+    sources:
+      - type: dir
+        path: publish
+        dest: publish
+      - type: file
+        path: replays.sh
+      - type: file
+        path: io.github.lulzsun.RePlays.desktop
+      - type: file
+        path: io.github.lulzsun.RePlays.metainfo.xml
+      - type: file
+        path: ../../Resources/logo.svg

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=RePlays
+Comment=Record, review and clip your gameplay
+Exec=replays
+Icon=io.github.lulzsun.RePlays
+Terminal=false
+Categories=AudioVideo;Recorder;Game;
+StartupWMClass=RePlays

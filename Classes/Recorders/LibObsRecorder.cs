@@ -39,9 +39,12 @@ namespace RePlays.Recorders {
             {"Hardware (AMD AV1)", "av1_texture_amf"}
 #else
             {"Software (x264)", "obs_x264"},
-            {"Hardware (FFMPEG VAAPI H.264)", "ffmpeg_vaapi"},
-            {"Hardware (GSTREAMER VAAPI H.264)", "obs-va-vah264enc"},
-            {"Hardware (FFMPEG VAAPI HEVC)", "hevc_ffmpeg_vaapi"},
+            {"Hardware (VAAPI H.264)", "ffmpeg_vaapi_tex"},
+            {"Hardware (VAAPI HEVC)", "hevc_ffmpeg_vaapi_tex"},
+            {"Hardware (VAAPI AV1)", "av1_ffmpeg_vaapi_tex"},
+            {"Hardware (NVENC)", "obs_nvenc_h264_tex"},
+            {"Hardware (NVENC HEVC)", "obs_nvenc_hevc_tex"},
+            {"Hardware (NVENC AV1)", "obs_nvenc_av1_tex"},
 #endif
         };
 
@@ -66,6 +69,9 @@ namespace RePlays.Recorders {
             { "Hardware (AMD AVC)", new List<string> { "VBR", "VBR_LAT", "QVBR", "HQVBR", "HQCBR", "CBR", "CQP" } },
             { "Hardware (AMD HEVC)", new List<string> { "VBR", "VBR_LAT", "QVBR", "HQVBR", "HQCBR", "CBR", "CQP" } },
             { "Hardware (AMD AV1)", new List<string> { "VBR", "VBR_LAT", "QVBR", "HQVBR", "HQCBR", "CBR", "CQP" } },
+            { "Hardware (VAAPI H.264)", new List<string> { "CBR", "VBR", "CQP" } },
+            { "Hardware (VAAPI HEVC)", new List<string> { "CBR", "VBR", "CQP" } },
+            { "Hardware (VAAPI AV1)", new List<string> { "CBR", "VBR", "CQP" } },
         };
 
 
@@ -90,7 +96,15 @@ namespace RePlays.Recorders {
         const string audioOutSourceId = "pulse_output_capture";
         const string audioInSourceId = "pulse_input_capture";
         const string audioEncoderId = "ffmpeg_aac";
+        // the picture comes from PipeWire wherever there is a compositor to ask: gamescope
+        // publishes its own stream, a Wayland desktop hands one out through its screencast
+        // portal. only a plain X11 session is captured by window
+        const string gamescopeSourceId = "gamescope-capture-source";
+        const string portalSourceId = "pipewire-screen-capture-source";
         const string videoSourceId = "xcomposite_input";
+
+        [DllImport("libwayland-client.so.0")]
+        static extern IntPtr wl_display_connect(IntPtr name);
 #endif
 
         static bool signalOutputStop = false;
@@ -99,27 +113,29 @@ namespace RePlays.Recorders {
 
         static signal_callback_t outputStopCb;
 
-        [DllImport("libX11", EntryPoint = "XOpenDisplay")]
-        public static extern IntPtr XOpenDisplay(IntPtr display);
-
         public override void Start() {
             if (Connected) return;
 
             // STARTUP
-#if !WINDOWS
-            string libobsPath = Path.Combine(Directory.GetCurrentDirectory(), "libobs.so");
-            if (!File.Exists(libobsPath)) {
-                throw new Exception("error: Missing libobs.so");
-            }
-            NativeLibrary.Load(libobsPath);
-#endif
             if (obs_initialized()) {
                 throw new Exception("error: obs already initialized");
             }
 
 #if !WINDOWS
-            obs_set_nix_platform(obs_nix_platform_type.OBS_NIX_PLATFORM_X11_EGL);
-            obs_set_nix_platform_display(XOpenDisplay(IntPtr.Zero));
+            // libobs renders through X (Xwayland on a Wayland desktop), which every source
+            // works with, and through Wayland itself only where there is no X server
+            IntPtr display = LinuxWindows.XOpenDisplay(null);
+            if (display != IntPtr.Zero) {
+                obs_set_nix_platform(obs_nix_platform_type.OBS_NIX_PLATFORM_X11_EGL);
+            }
+            else {
+                display = wl_display_connect(IntPtr.Zero);
+                if (display == IntPtr.Zero) throw new Exception("error: no X or Wayland display for libobs");
+                obs_set_nix_platform(obs_nix_platform_type.OBS_NIX_PLATFORM_WAYLAND);
+            }
+            obs_set_nix_platform_display(display);
+            // libobs keeps logging to stderr: a managed handler crashes on Linux, see
+            // https://github.com/dotnet/runtime/issues/48796
             base_set_log_handler(null, IntPtr.Zero);
 #else
             // Warning: if you try to access methods/vars/etc. that are not static within the log handler,
@@ -203,8 +219,14 @@ namespace RePlays.Recorders {
             // full paths: libobs resolves relative ones against the working directory, which is
             // only the app folder when RePlays is started through one of its shortcuts
             var appDir = AppContext.BaseDirectory.Replace(Path.DirectorySeparatorChar, '/').TrimEnd('/');
-            obs_add_data_path(appDir + "/data/libobs/");
-            obs_add_module_path(appDir + "/obs-plugins/64bit/", appDir + "/data/obs-plugins/%module%/");
+#if !WINDOWS
+            // an installed libobs (the flatpak's) knows where its own data and modules are
+            if (Directory.Exists(appDir + "/obs-plugins"))
+#endif
+            {
+                obs_add_data_path(appDir + "/data/libobs/");
+                obs_add_module_path(appDir + "/obs-plugins/64bit/", appDir + "/data/obs-plugins/%module%/");
+            }
 
             ResetAudio();
             ResetVideo();
@@ -267,14 +289,20 @@ namespace RePlays.Recorders {
 #else
             var recordWindow = windowHandle + "\r\n" + WindowService.GetWindowTitle(windowHandle) + "\r\n" + WindowService.GetClassName(windowHandle);
 #endif
+#if WINDOWS
             await GetValidWindowSize();
+#endif
 
             Logger.WriteLine($"Preparing to create libobs output [{bnum_allocs()}]...");
 
             audioEncoders.TryAdd("combined", obs_audio_encoder_create(audioEncoderId, "combined", IntPtr.Zero, 0, IntPtr.Zero));
             obs_encoder_set_audio(audioEncoders["combined"], obs_get_audio());
+#if WINDOWS
             if (captureSettings.captureGameAudio) CreateAudioApplicationSource(new AudioApplication(session.GameTitle, recordWindow));
             else SetupAudioSources();
+#else
+            SetupAudioSources();
+#endif
             if (!await SetupVideoSources(recordWindow, session.Pid, session.ForceDisplayCapture)) return false;
             SetupOutput(session.VideoSavePath);
 
@@ -368,6 +396,73 @@ namespace RePlays.Recorders {
             }
         }
 
+#if !WINDOWS
+        private async Task<bool> SetupVideoSources(string recordWindow, int pid, bool forceDisplayCapture) {
+            string encoder = captureSettings.encoder;
+            string sourceId = LinuxWindows.IsGamescope ? gamescopeSourceId : LinuxWindows.IsWayland ? portalSourceId : videoSourceId;
+            bool portal = sourceId == portalSourceId;
+
+            IntPtr videoSourceSettings = obs_data_create();
+            if (portal) {
+                // the desktop asks the user what to share the first time, the token it then
+                // hands out lets later recordings start without asking
+                obs_data_set_string(videoSourceSettings, "RestoreToken", captureSettings.portalRestoreToken ?? "");
+                obs_data_set_bool(videoSourceSettings, "ShowCursor", true);
+            }
+            else if (sourceId == videoSourceId) {
+                obs_data_set_string(videoSourceSettings, "capture_window", recordWindow);
+            }
+            Logger.WriteLine($"Capturing through {sourceId}");
+            videoSources.TryAdd("gameplay", obs_source_create(sourceId, "gameplay", videoSourceSettings, IntPtr.Zero));
+            obs_data_release(videoSourceSettings);
+            if (videoSources["gameplay"] == IntPtr.Zero) {
+                Logger.WriteLine($"libobs has no {sourceId} source, cannot capture this session");
+                WebInterface.DisplayModal("This desktop offers no way to capture the screen. Detailed information written in logs.", "Recording Error", "warning");
+                videoSources.Remove("gameplay");
+                ReleaseAll();
+                return false;
+            }
+            obs_set_output_source(0, videoSources["gameplay"]);
+
+            // the picture's size is only known once the stream runs. a portal may first be
+            // waiting for the user's answer, which gets more time
+            int attempts = portal ? 240 : 40;
+            uint width = 0, height = 0;
+            for (int attempt = 0; attempt < attempts; attempt++) {
+                width = obs_source_get_width(videoSources["gameplay"]);
+                height = obs_source_get_height(videoSources["gameplay"]);
+                if (width > 1 && height > 1) break;
+                await Task.Delay(250);
+            }
+            if (width <= 1 || height <= 1) {
+                Logger.WriteLine($"No picture from {sourceId} after {attempts / 4} seconds");
+                if (portal) {
+                    // a token the desktop no longer honours would fail the same way every time
+                    captureSettings.portalRestoreToken = "";
+                    SettingsService.SaveSettings();
+                }
+                ReleaseAll();
+                return false;
+            }
+            if (portal) {
+                obs_source_save(videoSources["gameplay"]);
+                IntPtr saved = obs_source_get_settings(videoSources["gameplay"]);
+                string token = Marshal.PtrToStringUTF8(obs_data_get_string(saved, "RestoreToken")) ?? "";
+                obs_data_release(saved);
+                if (token != "" && token != captureSettings.portalRestoreToken) {
+                    captureSettings.portalRestoreToken = token;
+                    SettingsService.SaveSettings();
+                }
+            }
+            Logger.WriteLine($"Capture size: {width}x{height}");
+            windowSize = new Rect(0, 0, (int)width, (int)height);
+            ResetVideo(windowHandle, (int)width, (int)height);
+
+            videoEncoders.TryAdd(encoder, GetVideoEncoder(encoder, captureSettings.rateControl, captureSettings.fileFormat.format));
+            obs_encoder_set_video(videoEncoders[encoder], obs_get_video());
+            return true;
+        }
+#else
         private async Task<bool> SetupVideoSources(string recordWindow, int pid, bool forceDisplayCapture) {
             string encoder = captureSettings.encoder;
             string rateControl = captureSettings.rateControl;
@@ -456,6 +551,7 @@ namespace RePlays.Recorders {
 
             return true;
         }
+#endif
 
         private void SetupAudioSources() {
             // SETUP NEW AUDIO SOURCES & ENCODERS
@@ -471,11 +567,14 @@ namespace RePlays.Recorders {
             }
 
             // TODO: Implement frontend for selecting applications
+#if WINDOWS
             foreach (var audioApplication in captureSettings.audioApplications) {
                 CreateAudioApplicationSource(audioApplication);
             }
+#endif
         }
 
+#if WINDOWS
         private void CreateAudioApplicationSource(AudioApplication application) {
             string id = "(application) " + application.name;
             IntPtr settings = obs_data_create();
@@ -491,6 +590,8 @@ namespace RePlays.Recorders {
             else
                 Logger.WriteLine($"[Warning] Exceeding 6 audio sources ({audioSources.Count}), cannot add another track (max = 6)");
         }
+
+#endif
 
         private void CreateAudioDeviceSource(AudioDevice device) {
             string deviceType = device.isInput ? "(input) " : "(output) ";
@@ -559,24 +660,13 @@ namespace RePlays.Recorders {
                 case "Software (x264)":
                     obs_data_set_string(videoEncoderSettings, "preset", "veryfast");
                     break;
-                case "Hardware (FFMPEG VAAPI HEVC)":
-                case "Hardware (FFMPEG VAAPI H.264)":
-                    // TODO: properly implement vaapi device selection
-                    // obs-ffmpeg-vaapi does not(?) automatically get GPU render device,
-                    // so we have to try to do it. this current implementation only gets
-                    // the first render device; does not account for other devices;
-                    // does not account for hevc compatibility; etc.
-                    // https://github.com/obsproject/obs-studio/blob/5697b085da46d6d50e129c264b9c08ecc37914fe/plugins/obs-ffmpeg/obs-ffmpeg-vaapi.c#L805
-                    if (Directory.Exists("/dev/dri/by-path")) {
-                        string[] pciDevices = Directory.GetFiles("/dev/dri/by-path/");
-                        foreach (string fileName in pciDevices) {
-                            if (fileName.EndsWith("-render", StringComparison.OrdinalIgnoreCase)) {
-                                obs_data_set_string(videoEncoderSettings, "vaapi_device", fileName);
-                                break;
-                            }
-                        }
-                    }
+                case "Hardware (VAAPI H.264)":
+                    // obs picks the render device itself. its profiles are numbers here
                     obs_data_set_int(videoEncoderSettings, "profile", 100);
+                    break;
+                case "Hardware (VAAPI HEVC)":
+                case "Hardware (VAAPI AV1)":
+                    obs_data_erase(videoEncoderSettings, "profile");
                     break;
             }
 
@@ -589,6 +679,7 @@ namespace RePlays.Recorders {
                     break;
                 case "CQP":
                     obs_data_set_int(videoEncoderSettings, "cqp", (uint)captureSettings.cqLevel);
+                    obs_data_set_int(videoEncoderSettings, "qp", (uint)captureSettings.cqLevel); // vaapi's name for it
                     break;
                 case "CRF":
                     obs_data_set_int(videoEncoderSettings, "crf", (uint)captureSettings.cqLevel);
@@ -708,20 +799,32 @@ namespace RePlays.Recorders {
                     case "obs_qsv11":
                         availableEncoders.Add("Hardware (QSV)");
                         break;
-                    case "ffmpeg_vaapi":
-                        availableEncoders.Add("Hardware (FFMPEG VAAPI H.264)");
+#if !WINDOWS
+                    case "ffmpeg_vaapi_tex":
+                        availableEncoders.Add("Hardware (VAAPI H.264)");
                         break;
-                    case "hevc_ffmpeg_vaapi":
-                        availableEncoders.Add("Hardware (FFMPEG VAAPI HEVC)");
+                    case "hevc_ffmpeg_vaapi_tex":
+                        availableEncoders.Add("Hardware (VAAPI HEVC)");
                         break;
-                    case "obs-va-vah264enc":
-                        availableEncoders.Add("Hardware (GSTREAMER VAAPI H.264)");
+                    case "av1_ffmpeg_vaapi_tex":
+                        availableEncoders.Add("Hardware (VAAPI AV1)");
                         break;
+                    case "obs_nvenc_h264_tex":
+                        availableEncoders.Add("Hardware (NVENC)");
+                        break;
+                    case "obs_nvenc_hevc_tex":
+                        availableEncoders.Add("Hardware (NVENC HEVC)");
+                        break;
+                    case "obs_nvenc_av1_tex":
+                        availableEncoders.Add("Hardware (NVENC AV1)");
+                        break;
+#endif
                 }
             }
             //As x264 is a software encoder, it must be supported on all platforms
             availableEncoders.Add("Software (x264)");
             Logger.WriteLine("Encoder options: " + string.Join(", ", availableEncoders));
+            availableEncoders = availableEncoders.Distinct().ToList();
             captureSettings.encodersCache = availableEncoders;
             if (!availableEncoders.Contains(captureSettings.encoder)) {
                 if (!string.IsNullOrWhiteSpace(captureSettings.encoder))
@@ -847,6 +950,9 @@ namespace RePlays.Recorders {
 #else
             var screenWidth = 1920;
             var screenHeight = 1080;
+            // encoders take even sizes only
+            int scaledHeight = Math.Min(captureSettings.resolution, outputHeight) & ~1;
+            int scaledWidth = Convert.ToInt32(scaledHeight * screenRatio) & ~1;
 #endif
 
             obs_video_info ovi = new() {
@@ -860,8 +966,13 @@ namespace RePlays.Recorders {
                 fps_den = 1,
                 base_width = (uint)(outputWidth > 1 ? outputWidth : screenWidth),
                 base_height = (uint)(outputHeight > 1 ? outputHeight : screenHeight),
+#if WINDOWS
                 output_width = (uint)(outputWidth > 1 ? Convert.ToInt32(captureSettings.resolution * screenRatio) : screenWidth),
                 output_height = (uint)(outputHeight > 1 ? captureSettings.resolution : screenHeight),
+#else
+                output_width = (uint)(outputWidth > 1 ? scaledWidth : screenWidth),
+                output_height = (uint)(outputHeight > 1 ? scaledHeight : screenHeight),
+#endif
                 output_format = video_format.VIDEO_FORMAT_NV12,
                 gpu_conversion = true,
                 colorspace = video_colorspace.VIDEO_CS_DEFAULT,

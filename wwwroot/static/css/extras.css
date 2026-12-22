@@ -93,10 +93,12 @@ html .focus-ring .focus-ring-source:focus::before {
 /*
     The controls footer is there for as long as the user gets around without a cursor. Each hint
     comes with the keys and with the pad's buttons, and shows the ones of the device in use.
+    In Steam's Game Mode (data-decky, see gamepad.js) the pad is always at hand, so it stays.
 */
-html[data-input=pointer] #controls,
+html[data-input=pointer]:not([data-decky]) #controls,
 html[data-input=keys] #controls [data-input=pad],
-html[data-input=pad] #controls [data-input=keys] {
+html[data-input=pad] #controls [data-input=keys],
+html[data-decky][data-input=pointer] #controls [data-input=keys] {
     display: none;
 }
 
