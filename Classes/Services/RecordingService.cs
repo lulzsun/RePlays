@@ -1,6 +1,7 @@
 ﻿using RePlays.Recorders;
 using RePlays.Utils;
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Threading.Tasks;
 using System.Timers;
@@ -56,6 +57,56 @@ namespace RePlays.Services {
             await Task.Run(() => ActiveRecorder.Start());
             WebInterface.UpdateSettings();
             await Task.Run(() => DetectionService.CheckTopLevelWindows());
+        }
+
+        // The game whose recording the user ended. It is not recorded on its own again until it
+        // is launched anew; by hand it still can be.
+        static int stoppedPid;
+        static DateTime stoppedProcessStart;
+        public static nint StoppedWindow { get; private set; }
+
+        static void RememberStopped() {
+            stoppedPid = currentSession.Pid;
+            StoppedWindow = currentSession.WindowHandle;
+            stoppedProcessStart = default;
+            try {
+                using var process = Process.GetProcessById(stoppedPid);
+                stoppedProcessStart = process.StartTime;
+            }
+            catch (Exception) {
+                // not one this may ask about, or on Linux not a process at all
+            }
+        }
+
+        public static void ForgetStopped() {
+            stoppedPid = 0;
+            StoppedWindow = 0;
+        }
+
+        /// <summary>Whether this is still the run of the game whose recording the user ended.</summary>
+        public static bool StoppedByUser(int pid, nint windowHandle) {
+            if (stoppedPid == 0) return false;
+#if WINDOWS
+            if (pid != stoppedPid) return false;
+            try {
+                using var process = Process.GetProcessById(pid);
+                // a process id is used again once its process has gone
+                try {
+                    if (process.StartTime == stoppedProcessStart) return true;
+                }
+                catch (Exception) {
+                    if (stoppedProcessStart == default) return true;
+                }
+            }
+            catch (Exception) {
+                // it has quit
+            }
+            ForgetStopped();
+            return false;
+#else
+            // what watches the windows forgets it once the game has quit, see LinuxWindows
+            return windowHandle == StoppedWindow;
+#endif
         }
 
         public static void SetCurrentSession(int pid, nint windowHandle, string gameTitle, string exeFile, bool forceDisplayCapture = false) {
@@ -185,6 +236,7 @@ namespace RePlays.Services {
 
             if (user) {
                 Logger.WriteLine("User-initiated stop recording.");
+                RememberStopped();
             }
 
             if (IsRecording || user || error) {

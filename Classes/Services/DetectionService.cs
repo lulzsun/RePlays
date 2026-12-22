@@ -205,6 +205,7 @@ namespace RePlays.Services {
                 Logger.WriteLine($"Forced record start: {detailedWindowStr}, prepared to record");
                 return true;
             }
+            if (RecordingService.StoppedByUser(processId, windowHandle)) return false;
 
             bool isGame = gameDetection.isGame;
             var windowSize = WindowService.GetWindowSize(windowHandle);
@@ -289,6 +290,7 @@ namespace RePlays.Services {
         /// </summary>
         public static bool LinuxGameDetected(LinuxWindows.Window window, bool autoRecord = true) {
             if (RecordingService.IsRecording) return false;
+            if (autoRecord && RecordingService.StoppedByUser(window.Pid, window.Handle)) return false;
 
             string exe = "";
             bool sandboxed = File.Exists("/.flatpak-info");

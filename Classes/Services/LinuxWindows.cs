@@ -135,6 +135,8 @@ namespace RePlays.Services {
             // a game is offered once for as long as it runs, so a recording the user stopped stays
             // stopped, whatever takes the screen in between
             offeredApps.RemoveWhere(id => id != focused && !runningApps.Contains(id));
+            uint stopped = (uint)RecordingService.StoppedWindow;
+            if (stopped != 0 && stopped != focused && !runningApps.Contains(stopped)) RecordingService.ForgetStopped();
 
             if (RecordingService.IsRecording) {
                 var session = RecordingService.GetCurrentSession();
@@ -229,6 +231,8 @@ namespace RePlays.Services {
                 }
                 return;
             }
+
+            if (RecordingService.StoppedWindow != 0 && !current.ContainsKey(RecordingService.StoppedWindow)) RecordingService.ForgetStopped();
 
             foreach (var window in current.Values) {
                 // looked at again when it changes size: a game often opens small, or as a splash
