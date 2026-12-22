@@ -293,6 +293,8 @@ jobs:
         run: |
           mkdir -p _site/flatpak
           cp -a packaging/flatpak/repo _site/flatpak/repo
+          # what the app reads as the latest version
+          echo "${{needs.prep.outputs.version}}" > _site/flatpak/version.txt
           touch _site/.nojekyll
 
       - uses: actions/upload-pages-artifact@v3

@@ -78,6 +78,10 @@ namespace RePlays.Utils {
                 Logger.WriteLine($"Currently in the middle of applying an update. Cannot check for updates.");
                 return;
             }
+#if !WINDOWS
+            await CheckFlatpak(forceUpdate);
+            return;
+#else
             try {
                 if (forceUpdate) WebInterface.DisplayToast("CheckUpdateProgress", "Checking for updates", "Update", "none", (long)40, (long)100);
 
@@ -145,7 +149,69 @@ namespace RePlays.Utils {
                 }
             }
             applyingUpdate = false;
+#endif
         }
+
+#if !WINDOWS
+        // what the nightly job publishes next to the flatpak repository, so this is the version
+        // a `flatpak update` installs
+        const string flatpakVersionUrl = "https://lulzsun.github.io/RePlays/flatpak/version.txt";
+        const string releasesUrl = "https://api.github.com/repos/lulzsun/RePlays/releases?per_page=20";
+
+        // flatpak installs the update itself, so this only finds out whether there is one
+        static async Task CheckFlatpak(bool forceUpdate) {
+            try {
+                if (forceUpdate) WebInterface.DisplayToast("CheckUpdateProgress", "Checking for updates", "Update", "none", (long)40, (long)100);
+                using var client = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("RePlays");
+
+                Version latest = null;
+                try {
+                    Version.TryParse((await client.GetStringAsync(flatpakVersionUrl)).Trim(), out latest);
+                }
+                catch (Exception exception) {
+                    Logger.WriteLine($"Could not read the version of the flatpak repository: {exception.Message}");
+                }
+                // the releases carry the flatpak as RePlays-x.y.z.flatpak
+                latest ??= await LatestFlatpakRelease(client);
+
+                if (forceUpdate) WebInterface.DestroyToast("CheckUpdateProgress");
+                if (latest == null) {
+                    if (forceUpdate) WebInterface.DisplayModal("Failed to check for update. More information written to logs.", "Error", "warning");
+                    return;
+                }
+                latestVersion = latest.ToString();
+                WebInterface.UpdateSettings();
+                if (!Version.TryParse(currentVersion, out var current) || latest <= current) {
+                    Logger.WriteLine($"Found no updates higher than current version {currentVersion}");
+                    return;
+                }
+                Logger.WriteLine($"Version {latestVersion} is available, current version is {currentVersion}");
+                if (forceUpdate) WebInterface.DisplayModal($"Version {latestVersion} is available. Update RePlays with your software centre or `flatpak update`.", "Update", "info");
+                else if (SettingsService.Settings.generalSettings.update != "none") WebInterface.DisplayToast("ManualUpdate", "New version available!", "Update", "info");
+            }
+            catch (Exception exception) {
+                Logger.WriteLine("Error: Issue fetching update releases: " + exception.ToString());
+                if (forceUpdate) {
+                    WebInterface.DestroyToast("CheckUpdateProgress");
+                    WebInterface.DisplayModal("Failed to check for update. More information written to logs.", "Error", "warning");
+                }
+            }
+        }
+
+        static async Task<Version> LatestFlatpakRelease(System.Net.Http.HttpClient client) {
+            Version latest = null;
+            using var releases = System.Text.Json.JsonDocument.Parse(await client.GetStringAsync(releasesUrl));
+            foreach (var release in releases.RootElement.EnumerateArray()) {
+                foreach (var asset in release.GetProperty("assets").EnumerateArray()) {
+                    var name = asset.GetProperty("name").GetString() ?? "";
+                    if (!name.StartsWith("RePlays-") || !name.EndsWith(".flatpak")) continue;
+                    if (Version.TryParse(name["RePlays-".Length..^".flatpak".Length], out var version) && (latest == null || version > latest)) latest = version;
+                }
+            }
+            return latest;
+        }
+#endif
 
         // restarts RePlays, installing a downloaded update on the way if there is one waiting
         public static void Restart() {
