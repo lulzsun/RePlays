@@ -124,7 +124,7 @@ namespace RePlays.Recorders {
 #if !WINDOWS
             // libobs renders through X (Xwayland on a Wayland desktop), which every source
             // works with, and through Wayland itself only where there is no X server
-            IntPtr display = LinuxWindows.XOpenDisplay(null);
+            IntPtr display = LinuxService.XOpenDisplay(null);
             if (display != IntPtr.Zero) {
                 obs_set_nix_platform(obs_nix_platform_type.OBS_NIX_PLATFORM_X11_EGL);
             }
@@ -399,7 +399,7 @@ namespace RePlays.Recorders {
 #if !WINDOWS
         private async Task<bool> SetupVideoSources(string recordWindow, int pid, bool forceDisplayCapture) {
             string encoder = captureSettings.encoder;
-            string sourceId = LinuxWindows.IsGamescope ? gamescopeSourceId : LinuxWindows.IsWayland ? portalSourceId : videoSourceId;
+            string sourceId = LinuxService.IsGamescope ? gamescopeSourceId : LinuxService.IsWayland ? portalSourceId : videoSourceId;
             bool portal = sourceId == portalSourceId;
 
             IntPtr videoSourceSettings = obs_data_create();

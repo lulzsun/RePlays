@@ -104,7 +104,7 @@ namespace RePlays.Services {
             ForgetStopped();
             return false;
 #else
-            // what watches the windows forgets it once the game has quit, see LinuxWindows
+            // what watches the windows forgets it once the game has quit, see LinuxService
             return windowHandle == StoppedWindow;
 #endif
         }

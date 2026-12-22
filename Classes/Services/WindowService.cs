@@ -471,7 +471,7 @@ namespace RePlays.Services {
                 return rect;
             }
 #else
-            var linuxWindow = LinuxWindows.Get(window);
+            var linuxWindow = LinuxService.Get(window);
             if (linuxWindow != null) return new Rect(0, 0, linuxWindow.Width, linuxWindow.Height);
 #endif
             return rect;
@@ -544,7 +544,7 @@ namespace RePlays.Services {
             winResizeDele = OnWindowResizeMoveEvent;
             winResizeHook = SetWinEventHook(11, 11, IntPtr.Zero, winResizeDele, 0, 0, 0);
 #else
-            LinuxWindows.Start();
+            LinuxService.Start();
             IsStarted = true;
 #endif
         }
@@ -565,7 +565,7 @@ namespace RePlays.Services {
             winActiveDele = null;
             winResizeDele = null;
 #else
-            LinuxWindows.Stop();
+            LinuxService.Stop();
             IsStarted = false;
 #endif
         }
@@ -573,7 +573,7 @@ namespace RePlays.Services {
         public static string GetWindowTitle(IntPtr window) {
             string windowName = "";
 #if !WINDOWS
-            windowName = LinuxWindows.Get(window)?.Title ?? "";
+            windowName = LinuxService.Get(window)?.Title ?? "";
 #else
             StringBuilder buffer = new(256);
 
@@ -588,7 +588,7 @@ namespace RePlays.Services {
         public static string GetClassName(IntPtr window) {
 #if !WINDOWS
             // the instance name of WM_CLASS, which is what obs's xcomposite source goes by
-            return LinuxWindows.Get(window)?.ClassName ?? "";
+            return LinuxService.Get(window)?.ClassName ?? "";
 #else
             StringBuilder className = new(256);
             _ = _GetClassName(window, className, className.Capacity);
@@ -598,7 +598,7 @@ namespace RePlays.Services {
 
         public static int GetWindowPid(IntPtr window) {
 #if !WINDOWS
-            var linuxWindow = LinuxWindows.Get(window);
+            var linuxWindow = LinuxService.Get(window);
             if (linuxWindow != null && linuxWindow.Pid > 0) return linuxWindow.Pid;
 #endif
             return -1;

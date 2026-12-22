@@ -19,7 +19,7 @@ namespace RePlays.Services {
     /// (SteamOS's Game Mode) tells which app has the screen through properties on its root
     /// window, which is used there instead.
     /// </summary>
-    public static class LinuxWindows {
+    public static class LinuxService {
         public sealed class Window {
             public nint Handle;
             public nint Xid;
@@ -58,7 +58,7 @@ namespace RePlays.Services {
         public static void Start() {
             if (running) return;
             running = true;
-            watcher = new Thread(Watch) { IsBackground = true, Name = "LinuxWindows" };
+            watcher = new Thread(Watch) { IsBackground = true, Name = "LinuxService" };
             watcher.Start();
         }
 

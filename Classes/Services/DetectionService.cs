@@ -288,7 +288,7 @@ namespace RePlays.Services {
         /// (a flatpak sees no other processes, and Steam runs games in a container of its own),
         /// so the Steam app id or the window class stands in for the executable.
         /// </summary>
-        public static bool LinuxGameDetected(LinuxWindows.Window window, bool autoRecord = true) {
+        public static bool LinuxGameDetected(LinuxService.Window window, bool autoRecord = true) {
             if (RecordingService.IsRecording) return false;
             if (autoRecord && RecordingService.StoppedByUser(window.Pid, window.Handle)) return false;
 
@@ -328,7 +328,7 @@ namespace RePlays.Services {
 
             UserWhitelisted = SettingsService.Settings.detectionSettings.whitelist.Any(game => string.Equals(game.gameExe, exe, StringComparison.OrdinalIgnoreCase));
             // a gamescope app has the whole screen, a window has to look like a game's
-            if (autoRecord && !LinuxWindows.IsGamescope && !UserWhitelisted) {
+            if (autoRecord && !LinuxService.IsGamescope && !UserWhitelisted) {
                 if (window.Width <= 69 || window.Height <= 69) return false;
                 if (!IsValidAspectRatio(window.Width, window.Height)) {
                     Logger.WriteLine($"Found game window {details}, but invalid resolution, ignoring start capture.");
@@ -337,7 +337,7 @@ namespace RePlays.Services {
             }
 
             string gameTitle = gameDetection.isGame ? gameDetection.gameTitle : null;
-            if (string.IsNullOrWhiteSpace(gameTitle) && window.SteamAppId != 0) gameTitle = LinuxWindows.GetSteamAppName(window.SteamAppId);
+            if (string.IsNullOrWhiteSpace(gameTitle) && window.SteamAppId != 0) gameTitle = LinuxService.GetSteamAppName(window.SteamAppId);
             if (string.IsNullOrWhiteSpace(gameTitle)) gameTitle = window.Title.Trim();
             if (string.IsNullOrWhiteSpace(gameTitle)) gameTitle = Path.GetFileNameWithoutExtension(exe);
 
@@ -357,7 +357,7 @@ namespace RePlays.Services {
         public const string DesktopSession = "desktop";
 
         public static bool LinuxManualRecord() {
-            var window = LinuxWindows.GetActive();
+            var window = LinuxService.GetActive();
             if (window != null && LinuxGameDetected(window, autoRecord: false)) return true;
             RecordingService.SetCurrentSession(1, 1, "Desktop", DesktopSession);
             return true;
