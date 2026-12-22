@@ -28,7 +28,7 @@ if [ "${1:-}" = "flatpak" ]; then
   cd "$here"
   flatpak-builder --user --install-deps-from=flathub --force-clean --repo=repo build-dir io.github.lulzsun.RePlays.yml
   # the bundle says where its runtime is, for an install on a system without it
-  flatpak build-bundle --runtime-repo=https://dl.flathubusercontent.com/repo/flathub.flatpakrepo ${FLATPAK_REPO_URL:+--repo-url="$FLATPAK_REPO_URL"} \
+  flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo ${FLATPAK_REPO_URL:+--repo-url="$FLATPAK_REPO_URL"} \
     repo RePlays.flatpak io.github.lulzsun.RePlays
   echo "built $here/RePlays.flatpak"
 fi

@@ -10,6 +10,11 @@ on:
 
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
+    inputs:
+      flatpak_only:
+        description: "Build only the flatpak, leaving the Windows nightly as it is"
+        type: boolean
+        default: false
 
 # A workflow run is made up of one or more jobs that can run sequentially or in parallel
 jobs:
@@ -76,6 +81,7 @@ jobs:
 
   build:
     needs: prep
+    if: ${{ !inputs.flatpak_only }}
     runs-on: windows-2022
     name: Build RePlays
 
@@ -219,6 +225,8 @@ jobs:
   # from GitHub Actions for that; nothing of it is committed to a branch.
   flatpak:
     needs: [prep, build]
+    # also when the Windows build was left out on purpose
+    if: ${{ !cancelled() && needs.prep.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
     runs-on: ubuntu-24.04
     name: Build flatpak
 
@@ -255,7 +263,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y flatpak flatpak-builder
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          flatpak remote-add --user --if-not-exists flathub https://dl.flathubusercontent.com/repo/flathub.flatpakrepo
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 
       # libobs and what it needs take most of the build and change only with the manifest;
       # flatpak-builder takes from this what is still current and builds the rest
