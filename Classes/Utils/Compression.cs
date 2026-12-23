@@ -1,7 +1,9 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using static RePlays.Utils.Functions;
 
@@ -47,6 +49,108 @@ namespace RePlays.Utils {
             fileTime.Add(process.Id, 0);
 
             WebInterface.DisplayToast(process.Id.ToString(), data.game, "Compressing", "none", (long)0, 100);
+        }
+
+        // The picture stays at 1080p, so the bitrate is what gives: under the first of these
+        // (kbps) it is 30 fps instead of 60, and under the second the video is too long to fit.
+        const int discordMin60FpsKbps = 1500;
+        const int discordMinVideoKbps = 700;
+
+        /// <summary> Makes a copy of the video that fits a Discord upload, as a new clip beside it. </summary>
+        /// <param name="megabytes">The upload limit to fit under.</param>
+        public static void CompressForDiscord(string filePath, string game, int megabytes) {
+            Task.Run(() => {
+                long discordLimit = megabytes * 1000L * 1000L;
+                // leaves room for the container, and for the encoder running over its bitrate by ~5%
+                long discordTarget = discordLimit / 100 * 90;
+                string id = Guid.NewGuid().ToString();
+                string outputFile = Path.Combine(Path.GetDirectoryName(filePath), DateTime.Now.ToString("yyyy_MM_dd_HH_mm_ss") + "-clp.mp4");
+                bool done = false;
+                try {
+                    if (new FileInfo(filePath).Length <= discordLimit) {
+                        WebInterface.DisplayModal($"This video is already under {megabytes} MB.", "Compression size", "info");
+                        return;
+                    }
+
+                    double duration = GetVideoDuration(filePath);
+                    if (duration <= 0) {
+                        WebInterface.DisplayModal("Failed to compress the file", "Error", "warning");
+                        return;
+                    }
+
+                    double totalKbps = discordTarget * 8 / 1000.0 / duration;
+                    int audioKbps = totalKbps >= 4000 ? 128 : 96;
+                    int videoKbps = (int)(totalKbps - audioKbps);
+                    if (videoKbps < discordMinVideoKbps) {
+                        int maxSeconds = (int)(discordTarget * 8 / 1000.0 / (discordMinVideoKbps + 96));
+                        WebInterface.DisplayModal($"This video is too long to fit in {megabytes} MB without looking bad. Clip it down to under {maxSeconds / 60}:{maxSeconds % 60:00} first.", "Compression size", "warning");
+                        return;
+                    }
+
+                    int fps = videoKbps >= discordMin60FpsKbps ? 60 : 30;
+                    string filters = "scale=-2:'min(1080,ih)'";
+                    if (GetVideoFps(filePath) > fps + 1) filters += $",fps={fps}";
+
+                    void Progress(double seconds) =>
+                        WebInterface.DisplayToast(id, game, "Compressing", "none", (long)seconds, (long)duration);
+                    Progress(0);
+
+                    // AV1 holds up far better than H.264 at these bitrates. If it still runs over, go again with less.
+                    for (int attempt = 0; attempt < 3; attempt++) {
+                        bool ok = RunFFmpeg($"-y -i \"{filePath}\" -c:v libsvtav1 -preset 6 -b:v {videoKbps}k -g {fps * 5} -vf \"{filters}\" -pix_fmt yuv420p " +
+                            $"-c:a aac -b:a {audioKbps}k -movflags +faststart \"{outputFile}\"", Progress);
+                        long size = ok && File.Exists(outputFile) ? new FileInfo(outputFile).Length : 0;
+                        if (size == 0) break;
+                        if (size <= discordLimit) {
+                            done = true;
+                            WebInterface.UpdateVideos();
+                            WebInterface.DisplayModal("Saved a " + GetReadableFileSize(size) + " copy for Discord as a new clip.", "Success", "success");
+                            return;
+                        }
+                        videoKbps = (int)(videoKbps * ((double)discordTarget / size) * 0.95);
+                    }
+                    WebInterface.DisplayModal("Failed to compress the file", "Error", "warning");
+                }
+                catch (Exception ex) {
+                    Logger.WriteLine($"Error: {ex.Message}");
+                    WebInterface.DisplayModal("Failed to compress the file", "Error", "warning");
+                }
+                finally {
+                    WebInterface.DestroyToast(id);
+                    try {
+                        if (!done) File.Delete(outputFile);
+                    }
+                    catch (Exception ex) {
+                        Logger.WriteLine($"Error: {ex.Message}");
+                    }
+                }
+            });
+        }
+
+        /// <summary> Runs ffmpeg to the end, reporting how far into the video it is. </summary>
+        static bool RunFFmpeg(string arguments, Action<double> onTime) {
+            Logger.WriteLine(arguments);
+            using var process = new Process {
+                StartInfo = new ProcessStartInfo {
+                    FileName = Path.Join(GetFFmpegFolder(), "ffmpeg"),
+                    Arguments = "-v warning -hide_banner -stats " + arguments,
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true,
+                }
+            };
+            process.ErrorDataReceived += (s, e) => {
+                if (e.Data == null) return;
+                var match = Regex.Match(e.Data, @"time=(\d{2}:\d{2}:\d{2}(?:\.\d+)?)");
+                if (match.Success && TimeSpan.TryParse(match.Groups[1].Value, CultureInfo.InvariantCulture, out TimeSpan time)) onTime(time.TotalSeconds);
+                else Logger.WriteLine("E: " + e.Data);
+            };
+            process.Start();
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+            process.WaitForExit();
+            return process.ExitCode == 0;
         }
 
         static void ffmpeg_input(string e, Process process, string game) {

@@ -3,6 +3,8 @@
 @code {
     /// <summary> The x264 presets on offer, fastest (largest file) first. Also what the route accepts. </summary>
     public static readonly string[] presets = ["ultrafast", "veryfast", "fast", "medium", "slow", "slower", "veryslow"];
+    /// <summary> Not x264 presets: these fit a copy of the video into a Discord upload limit, given in MB. </summary>
+    public static readonly Dictionary<string, int> discord = new() { ["discord20"] = 20, ["discord50"] = 50, ["discord100"] = 100 };
 
     /// <summary> The video's path inside the plays folder, e.g. "Game/2024_01_01_12_00_00-clp.mp4" </summary>
     [Parameter]
@@ -12,5 +14,5 @@
 <Modal title="videos.compress" icon="question" context="@video" hx_post="/videos/compress">
     <input type="hidden" name="video" value="@video" />
     <Dropdown name="quality" label="videos.compress.preset" native="true" hx_put="@null" value="medium" text="videos.compress.preset.medium"
-              items="@(presets.Select(p => DropdownItem.Translated(p, $"videos.compress.preset.{p}")).ToList())" />
+              items="@(presets.Concat(discord.Keys).Select(p => DropdownItem.Translated(p, $"videos.compress.preset.{p}")).ToList())" />
 </Modal>

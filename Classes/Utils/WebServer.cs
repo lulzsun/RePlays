@@ -293,7 +293,10 @@ namespace RePlays.Classes.Utils {
                             var filePath = ResolveVideo(form["video"]);
                             var quality = form["quality"].ToString();
                             // the preset ends up on ffmpeg's command line, so only known ones get there
-                            if (filePath != null && CompressModal.presets.Contains(quality)) {
+                            if (filePath != null && CompressModal.discord.TryGetValue(quality, out var megabytes)) {
+                                Compression.CompressForDiscord(filePath, Path.GetFileName(Path.GetDirectoryName(filePath)), megabytes);
+                            }
+                            else if (filePath != null && CompressModal.presets.Contains(quality)) {
                                 Compression.CompressFile(filePath, new CompressClip {
                                     filePath = filePath,
                                     game = Path.GetFileName(Path.GetDirectoryName(filePath)),
