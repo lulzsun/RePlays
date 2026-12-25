@@ -338,11 +338,12 @@ namespace RePlays.Classes.Utils {
                                 return;
                             }
 
-                            // rendering can take minutes, so it carries on after the response and
-                            // reports back through its toast and a modal
+                            // Rendering can take minutes, and the response waits for it: the save
+                            // button is busy for as long as its request is. The render does not
+                            // depend on the request, so it finishes even if the client goes away.
                             var game = Path.GetFileName(Path.GetDirectoryName(filePath));
                             var videoPath = Path.GetRelativePath(Functions.GetPlaysFolder(), filePath);
-                            _ = Task.Run(() => {
+                            await Task.Run(() => {
                                 if (Functions.CreateClip(game, videoPath, clipSegments) == null) {
                                     DisplayModal("Failed to create clip", "Error", "warning");
                                 }
