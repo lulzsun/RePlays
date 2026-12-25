@@ -211,6 +211,28 @@
                         <path d="M19.5,7V20a1.5,1.5,0,0,1-2.354,1.233l-4.863-3.367a.5.5,0,0,0-.57,0L6.854,21.231A1.5,1.5,0,0,1,4.5,20V7A4.505,4.505,0,0,1,9,2.5h6A4.505,4.505,0,0,1,19.5,7Z" />
                     </svg>
                 </button>
+                @* which kinds of bookmark the timeline shows: the ticked ones (see applyBookmarkFilter) *@
+                <details class="dropdown dropdown-top dropdown-end join-item"
+                         onfocusout="setTimeout(() => { if (!this.contains(document.activeElement)) this.open = false; });">
+                    <summary class="btn btn-sm join-item rounded-none focusable" hx-t-title="player.bookmarks.filter" hx-ext="i18n">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+                            <path d="M1.5 1.5A.5.5 0 0 1 2 1h12a.5.5 0 0 1 .5.5v2a.5.5 0 0 1-.128.334L10 8.692V13.5a.5.5 0 0 1-.342.474l-3 1A.5.5 0 0 1 6 14.5V8.692L1.628 3.834A.5.5 0 0 1 1.5 3.5v-2z" />
+                        </svg>
+                    </summary>
+                    <ul class="dropdown-content menu z-40 w-max mb-1 p-2 shadow bg-base-200 rounded-box">
+                        @foreach (var type in Enum.GetValues<Bookmark.BookmarkType>()) {
+                            <li>
+                                <button class="bookmark-filter focusable after:content-['✓'] after:ml-auto after:invisible aria-checked:after:visible"
+                                        value="@type" aria-checked="true" onclick="toggleBookmarkType(this.value);">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 15 16">
+                                        <path d="@bookmarkIcons[type]" />
+                                    </svg>
+                                    <span hx-t="player.bookmarks.type.@type" hx-ext="i18n" />
+                                </button>
+                            </li>
+                        }
+                    </ul>
+                </details>
                 <span id="videoActionsElement" class="join-item contents" />
                 <button class="btn btn-sm join-item focusable" onclick="zoom(-1);" hx-t-title="player.zoom.out" hx-ext="i18n">-</button>
                 <span id="zoomElement" class="btn btn-sm join-item no-animation pointer-events-none">100%</span>
@@ -255,6 +277,24 @@
                                 hx-t="player.clips.save" hx-ext="i18n" />
                     </li>
                     <li class="hidden group-has-[.bookmark]:block"><button type="button" class="@entry" onclick="deleteContextTarget(currentMark('.bookmark'));" hx-t="player.bookmarks.remove" hx-ext="i18n" /></li>
+                    <li><button type="button" class="@entry" onclick="this.closest('dialog').close(); showSheet(document.getElementById('playerBookmarksElement'));" hx-t="player.bookmarks.filter" hx-ext="i18n" /></li>
+                </ul>
+            </div>
+        </dialog>
+
+        @* the bookmark filter's entries as a sheet, which stays up while kinds are ticked and unticked *@
+        <dialog id="playerBookmarksElement" class="modal modal-bottom" onclick="this.close();">
+            <div class="modal-box flex flex-col max-h-[70vh] rounded-none px-6 pt-0 pb-6">
+                <h3 class="shrink-0 py-4 text-lg border-b border-base-content/20" hx-t="player.bookmarks.filter" hx-ext="i18n" />
+                <ul class="w-full max-w-xl mx-auto mt-3 p-1 overflow-y-auto">
+                    @foreach (var type in Enum.GetValues<Bookmark.BookmarkType>()) {
+                        <li>
+                            <button type="button" value="@type" aria-checked="true"
+                                    class="bookmark-filter @entry after:content-['✓'] after:invisible aria-checked:text-[oklch(var(--p))] aria-checked:after:visible"
+                                    onclick="event.stopPropagation(); toggleBookmarkType(this.value);"
+                                    hx-t="player.bookmarks.type.@type" hx-ext="i18n" />
+                        </li>
+                    }
                 </ul>
             </div>
         </dialog>
@@ -287,7 +327,7 @@ else {
             @foreach (var (bookmark, index) in metadata.bookmarks.Select((bookmark, index) => (bookmark, index))) {
                 @* a click seeks to it; the context menu's Delete raises the event that removes it *@
                 <div style="z-index: 1; width: 5px; left: @((Math.Clamp(bookmark.time / duration, 0, 1) * 100).ToString("0.####", CultureInfo.InvariantCulture))%;"
-                     class="bookmark absolute rounded-lg h-full bg-yellow-400 cursor-pointer" title="@bookmark.title"
+                     class="bookmark absolute rounded-lg h-full bg-yellow-400 cursor-pointer" title="@bookmark.title" data-type="@bookmark.type"
                      onclick="videoElement.currentTime = @bookmark.time.ToString(CultureInfo.InvariantCulture);"
                      hx-delete="@($"/videos/bookmarks?video={Uri.EscapeDataString(video)}&index={index}")" hx-trigger="delete" hx-swap="none">
                     <svg xmlns="http://www.w3.org/2000/svg" style="margin-left: -5px; margin-top: -18px;" width="15px" height="30px">

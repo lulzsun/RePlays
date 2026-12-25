@@ -987,7 +987,8 @@ namespace RePlays.Integrations {
 
         // The local player's kill/death moments in game-clock seconds, sorted
         // chronologically: their own death_details are the deaths, and any other
-        // player's death credited to their slot is a kill.
+        // player's death credited to their slot is a kill. Assists have no moments: a death
+        // names only its killer, and the assist totals come in snapshots minutes apart.
         private static List<(int gameTimeS, Bookmark.BookmarkType type)> BuildKdaEvents(DeadlockMatchInfo info, DeadlockMatchPlayer player) {
             var events = new List<(int gameTimeS, Bookmark.BookmarkType type)>();
             foreach (var death in player.DeathEvents) {

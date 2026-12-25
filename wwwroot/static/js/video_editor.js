@@ -50,6 +50,8 @@ const init = function () {
     addClip(clip.start, clip.duration);
   }
 
+  applyBookmarkFilter();
+
   document.addEventListener('keydown', handleOnKeyDown, true);
   document.addEventListener('mousedown', handleOnMouseDown);
   document.addEventListener('mousemove', handleOnMouseMove);
@@ -205,11 +207,35 @@ const clipsChanged = function () {
   document.getElementById('clipsLabelElement').textContent = clips.length;
 }
 
+// The kinds of bookmark that the timeline leaves out, which is the assists until told otherwise.
+const hiddenBookmarkTypes = function () {
+  return JSON.parse(localStorage.getItem('hiddenBookmarks') || '["Assist"]');
+}
+
+// The player names the hidden kinds, which is what hides their bookmarks (see extras.css), and
+// the filter's entries tick the rest.
+const applyBookmarkFilter = function () {
+  const hidden = hiddenBookmarkTypes();
+  playerElement.dataset.hiddenBookmarks = hidden.join(' ');
+  for (const entry of document.querySelectorAll('.bookmark-filter')) entry.ariaChecked = !hidden.includes(entry.value);
+}
+
+const toggleBookmarkType = function (type) {
+  const hidden = hiddenBookmarkTypes();
+  localStorage.setItem('hiddenBookmarks', JSON.stringify(hidden.includes(type) ? hidden.filter(other => other !== type) : [...hidden, type]));
+  applyBookmarkFilter();
+}
+
+// The clips and bookmarks on the timeline, without the bookmarks that the filter hides.
+const getMarks = function (selector) {
+  return [...seekWindowElement.querySelectorAll(selector)].filter(mark => getComputedStyle(mark).display !== 'none');
+}
+
 // What the options sheet acts on without a cursor to point with: of the clips or of the bookmarks,
 // the last one that the video has got to, or the first one while it is still ahead of them all.
 const currentMark = function (selector) {
   const position = ((videoElement.currentTime + 0.05) / videoElement.duration) * 100;
-  const marks = [...seekWindowElement.querySelectorAll(selector)].sort((a, b) => parseFloat(a.style.left) - parseFloat(b.style.left));
+  const marks = getMarks(selector).sort((a, b) => parseFloat(a.style.left) - parseFloat(b.style.left));
   return marks.findLast(mark => parseFloat(mark.style.left) <= position) ?? marks[0];
 }
 
@@ -285,7 +311,7 @@ const playerControl = function (action) {
     case 'next': {
       // The bookmarks and the clips are what there is to step between. Going back skips a mark
       // that playing has only just left, or it would never get past that one.
-      const marks = [...seekWindowElement.querySelectorAll('.bookmark, .clip')]
+      const marks = getMarks('.bookmark, .clip')
         .map(mark => (parseFloat(mark.style.left) / 100) * duration).sort((a, b) => a - b);
       const mark = direction > 0 ? marks.find(mark => mark > time + 0.05) : marks.findLast(mark => mark < time - 1) ?? 0;
       if (mark !== undefined) videoElement.currentTime = mark;

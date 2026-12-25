@@ -333,3 +333,12 @@ html:is([data-decky], [data-input=pad]) body:has(#player-nav:checked) #sidebar {
         bottom: 7rem;
     }
 }
+
+/* the kinds of bookmark that the filter has unticked (see applyBookmarkFilter) */
+#playerElement[data-hidden-bookmarks~="Manual"] .bookmark[data-type="Manual"],
+#playerElement[data-hidden-bookmarks~="Kill"] .bookmark[data-type="Kill"],
+#playerElement[data-hidden-bookmarks~="Death"] .bookmark[data-type="Death"],
+#playerElement[data-hidden-bookmarks~="Assist"] .bookmark[data-type="Assist"],
+#playerElement[data-hidden-bookmarks~="Event"] .bookmark[data-type="Event"] {
+    display: none;
+}
