@@ -94,8 +94,10 @@ namespace RePlays.Integrations {
         // those numbers), then downloads and decodes the metadata itself directly
         // from Valve's replay servers, same as the cache path. Returns null when the
         // salts aren't known yet (their backend fetches on demand and answers 503
-        // "retry later"); callers retry with backoff.
-        public static DeadlockMatchInfo TryLoadFromSaltsApi(long matchId) {
+        // "retry later"); callers retry with backoff. gone is set when Valve's replay
+        // server answers 404 for the metadata itself, which no retry will fix.
+        public static DeadlockMatchInfo TryLoadFromSaltsApi(long matchId, out bool gone) {
+            gone = false;
             string saltsJson;
             try {
                 using var response = httpClient.GetAsync($"https://api.deadlock-api.com/v1/matches/{matchId}/salts").GetAwaiter().GetResult();
@@ -132,7 +134,14 @@ namespace RePlays.Integrations {
             }
 
             try {
-                byte[] body = httpClient.GetByteArrayAsync(metadataUrl).GetAwaiter().GetResult();
+                using var response = httpClient.GetAsync(metadataUrl).GetAwaiter().GetResult();
+                if (response.StatusCode == System.Net.HttpStatusCode.NotFound) {
+                    Logger.WriteLine($"Deadlock metadata: Valve's replay server has no metadata for match {matchId} (404)");
+                    gone = true;
+                    return null;
+                }
+                response.EnsureSuccessStatusCode();
+                byte[] body = response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult();
                 Logger.WriteLine($"Deadlock metadata: downloaded {body.Length} bytes for match {matchId} from Valve's replay server");
                 return Decode(body, matchId);
             }
@@ -543,5 +552,6 @@ namespace RePlays.Integrations {
         public DateTime? AnchorEnd { get; set; }
         public DateTime CreatedAt { get; set; }
         public DateTime? ApiAttemptedAt { get; set; } // last salts-api fallback attempt, for backoff
+        public int ApiAttempts { get; set; }
     }
 }

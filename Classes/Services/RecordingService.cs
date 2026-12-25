@@ -279,17 +279,22 @@ namespace RePlays.Services {
                 IsRecording = false;
                 IsStopping = false;
 
-                if (IntegrationService.ActiveGameIntegration is Integrations.DeadlockIntegration deadlock) {
-                    deadlock.UpdateMetadataWithStats(currentSession.VideoSavePath);
-                }
-                IntegrationService.Shutdown();
-                BookmarkService.SaveBookmarks(currentSession.VideoSavePath);
-                // made now, so that it is there by the time the video is watched
-                var stoppedVideo = currentSession.VideoSavePath;
-                _ = Task.Run(() => Functions.GetOrCreateWaveform(stoppedVideo));
+                FinishVideo(currentSession.VideoSavePath);
                 WebInterface.UpdateVideos();
                 StorageService.ManageStorage();
             }
+        }
+
+        // What a finished video is owed, whether the recording stopped or was only split:
+        // its integration's stats and the bookmarks gathered while it was recorded.
+        static void FinishVideo(string videoPath) {
+            if (IntegrationService.ActiveGameIntegration is Integrations.DeadlockIntegration deadlock) {
+                deadlock.UpdateMetadataWithStats(videoPath);
+            }
+            IntegrationService.Shutdown();
+            BookmarkService.SaveBookmarks(videoPath);
+            // made now, so that it is there by the time the video is watched
+            _ = Task.Run(() => Functions.GetOrCreateWaveform(videoPath));
         }
 
         public static async void RestartRecording() {
@@ -301,6 +306,9 @@ namespace RePlays.Services {
             RestartPending = false;
 
             bool stopResultError = await SessionRecorder.StopRecording();
+            // before the session moves on to the next file
+            FinishVideo(currentSession.VideoSavePath);
+            WebInterface.UpdateVideos();
             bool newSession = SetSessionDetails();
             bool startResult = false;
             if (newSession) startResult = await StartRecorder();

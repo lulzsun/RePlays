@@ -1,3 +1,4 @@
+@using RePlays.Services
 @using RePlays.Utils
 @using System.Text.Json
 
@@ -14,14 +15,23 @@
     var path = $"{video.game}/{video.fileName}";
 
     var gameHistory = video.metadata.gameHistory;
-    bool? win = gameHistory?.win;
+    // while a match's real score is not in yet, the card counts the video's own bookmarks
+    // and holds the result back
+    bool statsPending = gameHistory?.stats != null;
+    int Marked(Bookmark.BookmarkType type) => video.metadata.bookmarks?.Count(b => b.type == type) ?? 0;
+    int kills = statsPending ? Marked(Bookmark.BookmarkType.Kill) : gameHistory?.kills ?? 0;
+    int deaths = statsPending ? Marked(Bookmark.BookmarkType.Death) : gameHistory?.deaths ?? 0;
+    int assists = statsPending ? Marked(Bookmark.BookmarkType.Assist) : gameHistory?.assists ?? 0;
+    bool? win = statsPending ? null : gameHistory?.win;
     string resultColor = win.HasValue ? $"text-{(win.Value ? "green" : "red")}-500" : "";
     string resultKey = win.HasValue ? (win.Value ? "videos.card.win" : "videos.card.loss") : null;
 
     // the games with an integration leave the played champion/hero and the score in the metadata
-    var hasStats = gameHistory?.champion != null &&
-        ((video.game == "League of Legends" && gameHistory.champion != "TFTChampion") || video.game == "Deadlock");
-    string championIcon = !hasStats ? null
+    // (a Deadlock video can have its match's score without the hero having been seen)
+    var hasStats = gameHistory != null && (
+        (video.game == "League of Legends" && gameHistory.champion != null && gameHistory.champion != "TFTChampion") ||
+        (video.game == "Deadlock" && (gameHistory.champion != null || gameHistory.matchId != null)));
+    string championIcon = !hasStats || gameHistory.champion == null ? null
         : video.game == "Deadlock" ? RePlays.Integrations.DeadlockIntegration.GetHeroIcon(gameHistory.champion)
         : gameHistory.version != null ? $"https://ddragon.leagueoflegends.com/cdn/{gameHistory.version}/img/champion/{gameHistory.champion}.png"
         : null;
@@ -72,7 +82,7 @@
                     }
                     <p class="py-0.5 rounded-full p-2 @(championIcon != null ? "pl-5" : "")"
                         style=" background-color: rgba(0, 0, 0, 0.5)">
-                        @gameHistory.kills/@gameHistory.deaths/@gameHistory.assists
+                        @kills/@deaths/@assists
                         @if (win.HasValue)
                         {
                             <text> - </text>

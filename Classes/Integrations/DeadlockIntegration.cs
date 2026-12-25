@@ -231,6 +231,7 @@ namespace RePlays.Integrations {
         private int deathCount;
         private int assistCount;
         private bool? matchWin;
+        private bool awaitingStats; // a matchmade match ended and its metadata has not landed yet
 
         // Matchmade-game KDA backfill. The dedicated server logs no kill feed, but once
         // the post-game screen loads, the client downloads the match's metadata (with
@@ -307,17 +308,9 @@ namespace RePlays.Integrations {
             await Task.CompletedTask;
         }
 
-        private int sweepCounter;
-
         private void WatchLoop(CancellationToken token) {
             while (!token.IsCancellationRequested) {
                 try {
-                    // Check for late-arriving match metadata about once a minute (the
-                    // enumeration only stats files unless one looks like a candidate)
-                    if (sweepCounter++ % 60 == 0) {
-                        SweepPendingStats();
-                    }
-
                     if (!File.Exists(logPath)) {
                         Thread.Sleep(PollIntervalMs * 3);
                         continue;
@@ -852,8 +845,12 @@ namespace RePlays.Integrations {
             DateTime? anchorEnd = matchEndWall;
             // Record which match this video holds even before any stats arrive, so
             // the association survives restarts and a lost pending entry.
+            awaitingStats = true;
             if (videoPath != null) {
-                Functions.UpdateMetadata(videoPath, m => m.gameHistory.matchId = matchId);
+                Functions.UpdateMetadata(videoPath, m => {
+                    m.gameHistory.matchId = matchId;
+                    m.gameHistory.stats = "pending";
+                });
             }
             AddPendingStat(new DeadlockPendingStat {
                 MatchId = matchId,
@@ -879,15 +876,12 @@ namespace RePlays.Integrations {
                 Logger.WriteLine($"Deadlock: watching the Steam http cache for match {matchId} metadata");
                 for (int attempt = 0; attempt < attempts && !cts.IsCancellationRequested; attempt++) {
                     try {
+                        // Only the free cache path here. The salts api rarely knows a
+                        // match this soon and its misses are rate limited, so those
+                        // lookups are left to the sweeper, from three minutes on.
                         var info = DeadlockMatchMetadata.TryLoadFromSteamCache(matchId, modifiedAfter);
-                        // The cache path is effectively free, so try it every 5s. The
-                        // salts-api fallback is precious - lookups that miss their db
-                        // (forcing a Steam fetch on their side) are limited to 3/hour
-                        // per IP - so spend at most two attempts here and leave the
-                        // rest to the sweeper's slow backoff.
-                        if (info == null && (attempt == 12 || attempt == 20)) {
-                            info = DeadlockMatchMetadata.TryLoadFromSaltsApi(matchId);
-                        }
+                        // the recording moved on meanwhile; the sweeper has this match
+                        if (cts.IsCancellationRequested) return;
                         if (info != null) {
                             ApplyMatchMetadata(info, anchorStart, anchorEnd);
                             RemovePendingStat(matchId);
@@ -918,6 +912,7 @@ namespace RePlays.Integrations {
             var player = FindLocalPlayer(info);
             if (player == null) return;
 
+            awaitingStats = false;
             killCount = player.Kills;
             deathCount = player.Deaths;
             assistCount = player.Assists;
@@ -1051,7 +1046,10 @@ namespace RePlays.Integrations {
         // the user has opened the match in Deadlock's match history).
         private static void ApplyMatchMetadataToSavedVideo(DeadlockPendingStat entry, DeadlockMatchInfo info) {
             var player = FindLocalPlayer(info);
-            if (player == null) return;
+            if (player == null) {
+                MarkStatsUnavailable(entry.VideoPath);
+                return;
+            }
 
             DateTime? anchor = ResolveClockAnchor(entry.AnchorStart, entry.AnchorEnd, info);
             if (anchor == null) {
@@ -1061,6 +1059,7 @@ namespace RePlays.Integrations {
             int addedBookmarks = 0;
             var metadata = Functions.UpdateMetadata(entry.VideoPath, m => {
                 m.gameHistory.matchId = info.MatchId;
+                m.gameHistory.stats = null;
                 m.gameHistory.kills = player.Kills;
                 m.gameHistory.deaths = player.Deaths;
                 m.gameHistory.assists = player.Assists;
@@ -1192,39 +1191,80 @@ namespace RePlays.Integrations {
             }
         }
 
-        private static void AddPendingStat(DeadlockPendingStat entry) {
-            var entries = LoadPendingStats();
-            entries.RemoveAll(e => e.MatchId == entry.MatchId);
-            entries.Add(entry);
-            // don't let the queue grow without bound if metadata never shows up
-            while (entries.Count > 20) {
-                entries.RemoveAt(0);
-            }
-            SavePendingStats(entries);
-        }
-
-        private static void RemovePendingStat(long matchId) {
-            var entries = LoadPendingStats();
-            if (entries.RemoveAll(e => e.MatchId == matchId) > 0) {
+        // Every change re-reads the file under the lock, so a sweep that is busy with a
+        // lookup cannot write back a list that misses a match queued in the meantime.
+        private static void EditPendingStats(Action<List<DeadlockPendingStat>> edit) {
+            lock (pendingStatsLock) {
+                var entries = LoadPendingStats();
+                edit(entries);
                 SavePendingStats(entries);
             }
         }
 
-        // Runs from the watch loop while Deadlock is open, and once at RePlays startup
-        // (see Program.Main) so stats from earlier sessions land without the game.
-        // Tries the free local cache first, then falls back to the salts-api lookup
-        // with a per-entry backoff so a down api isn't hammered every sweep.
+        private static void AddPendingStat(DeadlockPendingStat entry) {
+            var dropped = new List<DeadlockPendingStat>();
+            EditPendingStats(entries => {
+                entries.RemoveAll(e => e.MatchId == entry.MatchId);
+                entries.Add(entry);
+                // don't let the queue grow without bound if metadata never shows up
+                while (entries.Count > 20) {
+                    dropped.Add(entries[0]);
+                    entries.RemoveAt(0);
+                }
+            });
+            foreach (var old in dropped) {
+                MarkStatsUnavailable(old.VideoPath);
+            }
+        }
+
+        private static void RemovePendingStat(long matchId) {
+            EditPendingStats(entries => entries.RemoveAll(e => e.MatchId == matchId));
+        }
+
+        // The score of this video is not coming anymore; its card stops waiting for it.
+        private static void MarkStatsUnavailable(string videoPath) {
+            if (videoPath == null || !File.Exists(videoPath)) return;
+            Functions.UpdateMetadata(videoPath, m => m.gameHistory.stats = "unavailable");
+            try {
+                WebInterface.UpdateVideos();
+            }
+            catch (Exception ex) {
+                Logger.WriteLine($"Deadlock: could not refresh the video list: {ex.Message}");
+            }
+        }
+
+        // The salts api tends to learn of a match a few minutes after it ends, so it is
+        // asked at these minutes after the match and every half hour from then on: its
+        // lookups that miss their db are rate limited to 3/hour per IP.
+        private static readonly int[] ApiRetryMinutes = { 3, 6, 10 };
+
+        private static bool ApiLookupDue(DeadlockPendingStat entry) {
+            DateTime now = DateTime.Now;
+            if (entry.ApiAttempts >= ApiRetryMinutes.Length) {
+                return entry.ApiAttemptedAt == null || entry.ApiAttemptedAt < now.AddMinutes(-30);
+            }
+            // the gap keeps an old entry from spending its early attempts back to back
+            return now >= entry.CreatedAt.AddMinutes(ApiRetryMinutes[entry.ApiAttempts]) &&
+                (entry.ApiAttemptedAt == null || entry.ApiAttemptedAt < now.AddMinutes(-2));
+        }
+
+        // Runs once a minute for as long as RePlays does (see Program.Main), so stats
+        // land whether or not the game is still open. Tries the free local cache
+        // first, then the salts-api lookup when the entry's schedule says it is due.
         internal static void SweepPendingStats() {
             List<DeadlockPendingStat> entries = LoadPendingStats();
             if (entries.Count == 0) return;
 
             string currentVideo = RecordingService.IsRecording ? RecordingService.GetCurrentSession()?.VideoSavePath : null;
 
-            bool dirty = false;
-            foreach (var entry in new List<DeadlockPendingStat>(entries)) {
-                if (entry.VideoPath == null || !File.Exists(entry.VideoPath) || entry.CreatedAt < DateTime.Now.AddDays(-14)) {
-                    entries.Remove(entry);
-                    dirty = true;
+            foreach (var entry in entries) {
+                if (entry.VideoPath == null || !File.Exists(entry.VideoPath)) {
+                    RemovePendingStat(entry.MatchId);
+                    continue;
+                }
+                if (entry.CreatedAt < DateTime.Now.AddDays(-14)) {
+                    RemovePendingStat(entry.MatchId);
+                    MarkStatsUnavailable(entry.VideoPath);
                     continue;
                 }
                 // the live post-match poll owns the video currently being recorded
@@ -1234,24 +1274,30 @@ namespace RePlays.Integrations {
 
                 try {
                     var info = DeadlockMatchMetadata.TryLoadFromSteamCache(entry.MatchId, entry.CreatedAt.AddMinutes(-5));
-                    // 30 min backoff per entry: salts lookups that miss deadlock-api's
-                    // db are rate limited to 3/hour per IP
-                    if (info == null &&
-                        (entry.ApiAttemptedAt == null || entry.ApiAttemptedAt < DateTime.Now.AddMinutes(-30))) {
-                        entry.ApiAttemptedAt = DateTime.Now;
-                        dirty = true;
-                        info = DeadlockMatchMetadata.TryLoadFromSaltsApi(entry.MatchId);
+                    if (info == null && ApiLookupDue(entry)) {
+                        EditPendingStats(list => {
+                            var stored = list.Find(e => e.MatchId == entry.MatchId);
+                            if (stored == null) return;
+                            stored.ApiAttemptedAt = DateTime.Now;
+                            stored.ApiAttempts++;
+                        });
+                        info = DeadlockMatchMetadata.TryLoadFromSaltsApi(entry.MatchId, out bool gone);
+                        // Valve has nothing for this match (it was never really played),
+                        // unless the match is so fresh that the upload may still be coming
+                        if (gone && entry.CreatedAt < DateTime.Now.AddHours(-1)) {
+                            Logger.WriteLine($"Deadlock: giving up on stats for match {entry.MatchId}");
+                            RemovePendingStat(entry.MatchId);
+                            MarkStatsUnavailable(entry.VideoPath);
+                            continue;
+                        }
                     }
                     if (info == null) continue;
                     ApplyMatchMetadataToSavedVideo(entry, info);
-                    entries.Remove(entry);
+                    RemovePendingStat(entry.MatchId);
                 }
                 catch (Exception ex) {
                     Logger.WriteLine($"Deadlock: pending stats sweep failed for match {entry.MatchId}: {ex.Message}");
                 }
-            }
-            if (dirty) {
-                SavePendingStats(entries);
             }
         }
 
@@ -1269,6 +1315,7 @@ namespace RePlays.Integrations {
                 metadata.gameHistory.deaths = deathCount;
                 metadata.gameHistory.assists = assistCount;
                 metadata.gameHistory.win = matchWin;
+                metadata.gameHistory.stats = awaitingStats ? "pending" : null;
             });
         }
 

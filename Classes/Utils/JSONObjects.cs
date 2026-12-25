@@ -36,6 +36,10 @@ namespace RePlays.Utils {
         // the game's own id for the match this video holds (e.g. a Deadlock match id),
         // so stats can be (re)fetched for the video long after it was recorded
         public long? matchId { get; set; }
+        // "pending" while the score is still being fetched, "unavailable" once that was
+        // given up on; null when the score above is the real one
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string stats { get; set; }
     }
 
     public class VideoMetadata {
