@@ -92,6 +92,9 @@ function videoAction(action, mode) {
     const sheet = document.getElementById(type + '-options');
     sheet.querySelector('input').value = video.value;
     sheet.querySelector('h3').textContent = video.value;
+    // the card the sheet is about, for its delete to show as busy
+    document.querySelectorAll('.video-card[data-options]').forEach(other => delete other.dataset.options);
+    card.dataset.options = '';
     sheet.showModal();
     sheet.querySelector('button').focus();
   }

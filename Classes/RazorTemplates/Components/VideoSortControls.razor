@@ -39,8 +39,12 @@
 	</span>
 	<button class="focusable btn max-sm:h-9 max-sm:min-h-0 max-sm:px-2 max-sm:text-xs" onclick="selectVideos('@type', false);" hx-t="videos.selected.none" hx-ext="i18n" />
 	<button class="focusable btn max-sm:h-9 max-sm:min-h-0 max-sm:px-2 max-sm:text-xs" onclick="selectVideos('@type', true);" hx-t="videos.selected.all" hx-ext="i18n" />
-	<button class="focusable btn btn-error max-sm:h-9 max-sm:min-h-0 max-sm:px-2 max-sm:text-xs" hx-post="/videos/delete" hx-include="@($"#{type}List input[name=video]:checked")" hx-swap="none"
-			hx-t="videos.selected.delete" hx-ext="i18n" />
+	@* busy for as long as the delete takes, along with the cards it is removing (see VideoCard) *@
+	<button id="@(type + "-delete")" class="focusable btn btn-error max-sm:h-9 max-sm:min-h-0 max-sm:px-2 max-sm:text-xs" hx-post="/videos/delete" hx-include="@($"#{type}List input[name=video]:checked")" hx-swap="none"
+			hx-indicator="@($"#{type}-delete, #{type}List .video-card:has(input[name=video]:checked)")" hx-disabled-elt="this">
+		<span class="loading loading-spinner loading-sm hidden [.htmx-request>&]:inline-block"></span>
+		<span hx-t="videos.selected.delete" hx-ext="i18n" />
+	</button>
 </div>
 <div class="order-3 flex gap-2 sm:gap-4 items-center">
 	<div class="badge badge-neutral badge-lg whitespace-nowrap">
@@ -72,7 +76,7 @@
 				<li><button type="button" class="@entry" hx-get="/videos/upload" hx-t="videos.card.upload" hx-ext="i18n" /></li>
 			}
 			<li><button type="button" class="@entry" hx-post="/videos/show" hx-t="videos.card.showInFolder" hx-ext="i18n" /></li>
-			<li><button type="button" class="@entry" hx-post="/videos/delete" hx-t="videos.card.delete" hx-ext="i18n" /></li>
+			<li><button type="button" class="@entry" hx-post="/videos/delete" hx-indicator=".video-card[data-options]" hx-t="videos.card.delete" hx-ext="i18n" /></li>
 		</ul>
 	</div>
 </dialog>

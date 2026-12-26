@@ -58,12 +58,17 @@
             onclick="this.closest('details').open = false;">
             <li><button class="focusable" hx-get="/videos/compress" hx-t="videos.card.compress" hx-ext="i18n" /></li>
             <li><button class="focusable" hx-post="/videos/show" hx-t="videos.card.showInFolder" hx-ext="i18n" /></li>
-            <li><button class="focusable" hx-post="/videos/delete" hx-t="videos.card.delete" hx-ext="i18n" /></li>
+            <li><button class="focusable" hx-post="/videos/delete" hx-indicator="closest .video-card" hx-t="videos.card.delete" hx-ext="i18n" /></li>
             @if (isClip) {
                 <li><button class="focusable" hx-get="/videos/upload" hx-t="videos.card.upload" hx-ext="i18n" /></li>
             }
         </ul>
     </details>
+    @* A delete marks the cards it is removing .htmx-request for as long as it takes (see its three
+       buttons' hx-indicator). This covers the card meanwhile, so that it cannot be clicked again. *@
+    <div class="z-[7] absolute inset-0 hidden group-[.htmx-request]:flex items-center justify-center bg-base-100/60">
+        <span class="loading loading-spinner"></span>
+    </div>
     @* the url goes through a data attribute so that a quote in a game's name cannot end the script early *@
     <button class="focusable relative w-full block h-full" data-src="@video.folder/@video.game/@video.fileName" onclick="playPauseVideo(this.dataset.src)">
         @* the shape of a thumbnail, so that the card is its full height before the images have loaded *@
