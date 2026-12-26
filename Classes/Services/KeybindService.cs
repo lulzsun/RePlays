@@ -3,14 +3,15 @@ using RePlays.Utils;
 using SharpHook;
 using SharpHook.Data;
 using SharpHook.Providers;
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace RePlays.Services {
     public static class KeybindService {
         private static readonly List<Keybind> keybinds = [];
         private static readonly HashSet<string> pressedKeys = [];
-        private static readonly HashSet<string> cachePressedKeys = [];
         // keys that were already down when editing began (i.e. the Enter that activated the
         // button in the interface): they are not part of the keybind the user is about to press
         private static readonly HashSet<string> heldBeforeEdit = [];
@@ -80,22 +81,29 @@ namespace RePlays.Services {
 
         private static void OnInputPressed(string keyCode) {
             lock (pressedKeys) {
-                pressedKeys.Add(keyCode);
-                if (EditId == null) {
-                    foreach (Keybind h in keybinds) {
-                        if (pressedKeys.IsSupersetOf(h.Keys) &&
-                            !pressedKeys.SetEquals(cachePressedKeys) && !SettingsService.Settings.keybindSettings[h.Id].disabled) {
+                // a key that is held down keeps reporting itself as pressed
+                if (!pressedKeys.Add(keyCode)) return;
+                if (EditId != null) {
+                    Logger.WriteLine($"KeysDown: [{string.Join(",", pressedKeys)}]");
+                    return;
+                }
+                foreach (Keybind h in keybinds) {
+                    // Only a key of the keybind sets it off: any other key pressed while its
+                    // keys are down (or are thought to be, after a missed release) does not.
+                    if (!h.Keys.Contains(keyCode) || !pressedKeys.IsSupersetOf(h.Keys) ||
+                        SettingsService.Settings.keybindSettings[h.Id].disabled) continue;
+                    Logger.WriteLine($"Key: [{string.Join(",", h.Keys)}], Action: [{h.Id}]");
+                    // Off the hook's thread: Windows holds every key and mouse event until the
+                    // hook returns, and drops the events of a hook that takes too long.
+                    Task.Run(() => {
+                        try {
                             h.Action();
-                            Logger.WriteLine($"Key: [{string.Join(",", h.Keys)}], Action: [{h.Id}]");
                         }
-                    }
+                        catch (Exception e) {
+                            Logger.WriteLine($"Keybind action {h.Id} failed: {e}");
+                        }
+                    });
                 }
-                else {
-                    if (!pressedKeys.SetEquals(cachePressedKeys)) {
-                        Logger.WriteLine($"KeysDown: [{string.Join(",", pressedKeys)}]");
-                    }
-                }
-                cachePressedKeys.Add(keyCode);
             }
         }
 
@@ -113,7 +121,6 @@ namespace RePlays.Services {
                     EditId = null;
                 }
                 pressedKeys.Remove(keyCode);
-                cachePressedKeys.Remove(keyCode);
             }
         }
 
