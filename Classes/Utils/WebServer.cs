@@ -33,6 +33,8 @@ namespace RePlays.Classes.Utils {
         static bool isRestarting;
         static CancellationTokenSource restarting = new();
         static List<WebSocket> activeSockets = [];
+        // the compressions and uploads under way, as "compress <path>" or "upload <path>"
+        static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> busyVideos = new();
         /// <summary>
         /// Where the static assets are served from. Razor pages use it to enumerate shipped assets
         /// (see GetAvailableLocales) so the markup can never offer something that is not there.
@@ -286,6 +288,24 @@ namespace RePlays.Classes.Utils {
                             await Respond(context, HtmlRendererFactory.RenderHtmlAsync<TModal>(ParameterView.FromDictionary(parameters)).Result);
                         }
 
+                        // Their POST lasts as long as the job, which is what the page shows the video
+                        // as busy by (see VideoBusy). A job that a video already has running is not
+                        // started again, whichever button asks.
+                        async Task RunVideoJob(HttpContext context, string job, Func<Task> run) {
+                            if (busyVideos.TryAdd(job, 0)) {
+                                try {
+                                    await run();
+                                }
+                                catch (Exception e) {
+                                    Logger.WriteLine($"Failed to {job}: {e.Message}");
+                                }
+                                finally {
+                                    busyVideos.TryRemove(job, out _);
+                                }
+                            }
+                            await Respond(context);
+                        }
+
                         routes.MapGet("videos/compress", RenderVideoModal<CompressModal>);
 
                         routes.MapPost("videos/compress", async context => {
@@ -293,17 +313,18 @@ namespace RePlays.Classes.Utils {
                             var filePath = ResolveVideo(form["video"]);
                             var quality = form["quality"].ToString();
                             // the preset ends up on ffmpeg's command line, so only known ones get there
+                            Func<Task> run = () => Task.CompletedTask;
                             if (filePath != null && CompressModal.discord.TryGetValue(quality, out var megabytes)) {
-                                Compression.CompressForDiscord(filePath, Path.GetFileName(Path.GetDirectoryName(filePath)), megabytes);
+                                run = () => Compression.CompressForDiscord(filePath, Path.GetFileName(Path.GetDirectoryName(filePath)), megabytes);
                             }
                             else if (filePath != null && CompressModal.presets.Contains(quality)) {
-                                Compression.CompressFile(filePath, new CompressClip {
+                                run = () => Compression.CompressFile(filePath, new CompressClip {
                                     filePath = filePath,
                                     game = Path.GetFileName(Path.GetDirectoryName(filePath)),
                                     quality = quality
                                 });
                             }
-                            await Respond(context);
+                            await RunVideoJob(context, $"compress {filePath}", run);
                         });
 
                         routes.MapGet("videos/upload", RenderVideoModal<UploadModal>);
@@ -313,13 +334,14 @@ namespace RePlays.Classes.Utils {
                             var filePath = ResolveVideo(form["video"]);
                             var destination = form["destination"].ToString();
                             // the destination picks the uploader class by name, so only known ones get there
+                            Func<Task> run = () => Task.CompletedTask;
                             if (filePath != null && UploadModal.destinations.Contains(destination)) {
                                 var title = form["title"].ToString();
                                 if (string.IsNullOrWhiteSpace(title)) title = Path.GetFileNameWithoutExtension(filePath);
                                 Logger.WriteLine($"Preparing to upload {filePath} to {destination}");
-                                UploadService.Upload(destination, title, filePath, Path.GetFileName(Path.GetDirectoryName(filePath)), form["makePublic"] == "on");
+                                run = () => UploadService.Upload(destination, title, filePath, Path.GetFileName(Path.GetDirectoryName(filePath)), form["makePublic"] == "on");
                             }
-                            await Respond(context);
+                            await RunVideoJob(context, $"upload {filePath}", run);
                         });
 
                         // The clips on the editor's timeline, as json: [{ start, duration }] in seconds

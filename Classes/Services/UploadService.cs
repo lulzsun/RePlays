@@ -1,11 +1,12 @@
 ﻿using RePlays.Uploaders;
 using RePlays.Utils;
 using System;
+using System.Threading.Tasks;
 using static RePlays.Utils.Functions;
 
 namespace RePlays.Services {
     public static class UploadService {
-        public static async void Upload(string destination, string title, string file, string game, bool makePublic = true) {
+        public static async Task Upload(string destination, string title, string file, string game, bool makePublic = true) {
             var uploadId = GenerateShortID();
             try {
                 BaseUploader uploader = (BaseUploader)Activator.CreateInstance("RePlays", $"RePlays.Uploaders.{destination}Uploader").Unwrap();

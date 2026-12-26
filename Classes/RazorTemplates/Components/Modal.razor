@@ -14,6 +14,11 @@
     /// </summary>
     [Parameter]
     public string hx_post { get; set; }
+    /// <summary> What to mark .htmx-request, and what to disable, for as long as that request lasts. </summary>
+    [Parameter]
+    public string hx_indicator { get; set; }
+    [Parameter]
+    public string hx_disabled_elt { get; set; }
     /// <summary> Fields to ask the user for, placed under the context. </summary>
     [Parameter]
     public RenderFragment ChildContent { get; set; }
@@ -34,7 +39,7 @@
         @* Confirm submits this form either way. As a notice that closes the dialog by itself
            (method="dialog"); with a route htmx sends the fields instead, so the dialog is closed
            once the request is on its way. *@
-        <form method="dialog" class="modal-box" hx-post="@hx_post" hx-swap="none" hx-on--before-request="this.closest('dialog').close();">
+        <form method="dialog" class="modal-box" hx-post="@hx_post" hx-swap="none" hx-indicator="@hx_indicator" hx-disabled-elt="@hx_disabled_elt" hx-on--before-request="this.closest('dialog').close();">
             <h3 class="flex items-center gap-2 text-lg font-bold">
                 @if (iconColor != null) {
                     <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 shrink-0 @iconColor" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

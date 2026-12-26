@@ -24,7 +24,8 @@ namespace RePlays.Utils {
     }
     public static class Compression {
         static Dictionary<int, double> fileTime = new Dictionary<int, double>();
-        public static void CompressFile(string filePath, CompressClip data) {
+        /// <summary> Done once the compressed file has taken the original's place, or failed to. </summary>
+        public static async Task CompressFile(string filePath, CompressClip data) {
             ProcessStartInfo startInfo = new ProcessStartInfo {
                 FileName = Path.Join(GetFFmpegFolder(), "ffmpeg"),
                 Arguments = string.Format("-i \"{0}\" -vcodec libx264 -preset \"{1}\" \"{2}\"", filePath, data.quality, filePath.Replace(".mkv", "-compressed.mkv").Replace(".mp4", "-compressed.mp4")),
@@ -42,13 +43,15 @@ namespace RePlays.Utils {
             process.OutputDataReceived += (s, e) => ffmpeg_input(e.Data, process, data.game);
             process.ErrorDataReceived += (s, e) => ffmpeg_input(e.Data, process, data.game);
             process.Start();
-            process.Exited += async (sender, e) => await p_ExitedAsync(sender, e, filePath, process);
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
 
             fileTime.Add(process.Id, 0);
 
             WebInterface.DisplayToast(process.Id.ToString(), data.game, "Compressing", "none", (long)0, 100);
+
+            await process.WaitForExitAsync();
+            await p_ExitedAsync(process, EventArgs.Empty, filePath, process);
         }
 
         // The picture stays at 1080p, so the bitrate is what gives: under the first of these
@@ -58,8 +61,8 @@ namespace RePlays.Utils {
 
         /// <summary> Makes a copy of the video that fits a Discord upload, as a new clip beside it. </summary>
         /// <param name="megabytes">The upload limit to fit under.</param>
-        public static void CompressForDiscord(string filePath, string game, int megabytes) {
-            Task.Run(() => {
+        public static Task CompressForDiscord(string filePath, string game, int megabytes) {
+            return Task.Run(() => {
                 long discordLimit = megabytes * 1000L * 1000L;
                 // leaves room for the container, and for the encoder running over its bitrate by ~5%
                 long discordTarget = discordLimit / 100 * 90;

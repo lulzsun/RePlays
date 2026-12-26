@@ -10,7 +10,8 @@
     public string video { get; set; }
 }
 
-<Modal title="videos.upload" icon="question" hx_post="/videos/upload">
+<Modal title="videos.upload" icon="question" hx_post="/videos/upload"
+       hx_indicator="@VideoBusy.Indicator(video, "upload")" hx_disabled_elt="@VideoBusy.Disabled(video, "upload")">
     <input type="hidden" name="video" value="@video" />
     @* the group is what lets the Public row below follow the destination without any script *@
     <div class="group flex flex-col pt-2">

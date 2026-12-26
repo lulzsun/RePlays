@@ -11,7 +11,8 @@
     public string video { get; set; }
 }
 
-<Modal title="videos.compress" icon="question" context="@video" hx_post="/videos/compress">
+<Modal title="videos.compress" icon="question" context="@video" hx_post="/videos/compress"
+       hx_indicator="@VideoBusy.Indicator(video, "compress")" hx_disabled_elt="@VideoBusy.Disabled(video, "compress")">
     <input type="hidden" name="video" value="@video" />
     <Dropdown name="quality" label="videos.compress.preset" native="true" hx_put="@null" value="medium" text="videos.compress.preset.medium"
               items="@(presets.Concat(discord.Keys).Select(p => DropdownItem.Translated(p, $"videos.compress.preset.{p}")).ToList())" />

@@ -56,14 +56,18 @@
         <ul class="dropdown-content menu z-[1] w-max mt-1 p-2 shadow bg-base-200 rounded-box"
             hx-vals="@JsonSerializer.Serialize(new { video = path })" hx-swap="none"
             onclick="this.closest('details').open = false;">
-            <li><button class="focusable" hx-get="/videos/compress" hx-t="videos.card.compress" hx-ext="i18n" /></li>
+            <li><button class="focusable disabled:opacity-50" data-job="compress" hx-get="/videos/compress" hx-t="videos.card.compress" hx-ext="i18n" /></li>
             <li><button class="focusable" hx-post="/videos/show" hx-t="videos.card.showInFolder" hx-ext="i18n" /></li>
             <li><button class="focusable" hx-post="/videos/delete" hx-indicator="closest .video-card" hx-t="videos.card.delete" hx-ext="i18n" /></li>
             @if (isClip) {
-                <li><button class="focusable" hx-get="/videos/upload" hx-t="videos.card.upload" hx-ext="i18n" /></li>
+                <li><button class="focusable disabled:opacity-50" data-job="upload" hx-get="/videos/upload" hx-t="videos.card.upload" hx-ext="i18n" /></li>
             }
         </ul>
     </details>
+    @* shown while the video is being compressed or uploaded (see VideoBusy), which leaves it playable *@
+    <div class="video-busy z-[6] absolute top-1 left-1/2 -translate-x-1/2 hidden [&.htmx-request]:flex rounded-full bg-base-100/80 p-1 pointer-events-none">
+        <span class="loading loading-spinner loading-xs"></span>
+    </div>
     @* A delete marks the cards it is removing .htmx-request for as long as it takes (see its three
        buttons' hx-indicator). This covers the card meanwhile, so that it cannot be clicked again. *@
     <div class="z-[7] absolute inset-0 hidden group-[.htmx-request]:flex items-center justify-center bg-base-100/60">
