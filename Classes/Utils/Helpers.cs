@@ -485,6 +485,7 @@ namespace RePlays.Utils {
                 StartInfo = startInfo
             };
             process.Start();
+            ChildProcesses.Add(process);
             string stdout = "", stderr = "";
             double duration;
             try {
@@ -519,6 +520,7 @@ namespace RePlays.Utils {
                 StartInfo = startInfo
             };
             process.Start();
+            ChildProcesses.Add(process);
             string stdout = "", stderr = "";
             double fps;
             try {
@@ -577,6 +579,7 @@ namespace RePlays.Utils {
                 StartInfo = startInfo
             };
             process.Start();
+            ChildProcesses.Add(process);
             var details = process.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd();
 
             if (!File.Exists(thumbnailPath)) {
@@ -626,6 +629,7 @@ namespace RePlays.Utils {
                         }
                     };
                     process.Start();
+                    ChildProcesses.Add(process);
 
                     var levels = new List<byte>();
                     var samples = new byte[sampleRate / 5 * 2];
@@ -658,7 +662,7 @@ namespace RePlays.Utils {
         public static List<string> GetAudioTracks(string videoPath) {
             var tracks = new List<string>();
             try {
-                using var process = Process.Start(new ProcessStartInfo {
+                using var process = ChildProcesses.Start(new ProcessStartInfo {
                     CreateNoWindow = true,
                     RedirectStandardOutput = true,
                     UseShellExecute = false,
@@ -740,7 +744,7 @@ namespace RePlays.Utils {
         /// <summary> Copies audio tracks of a video to files of their own, in one read of the video. </summary>
         static void TakeOutAudioTracks(string videoPath, List<(int track, string path)> tracks) {
             if (tracks.Count == 0) return;
-            using var process = Process.Start(new ProcessStartInfo {
+            using var process = ChildProcesses.Start(new ProcessStartInfo {
                 CreateNoWindow = true,
                 UseShellExecute = false,
                 FileName = Path.Join(GetFFmpegFolder(), "ffmpeg"),
@@ -800,7 +804,7 @@ namespace RePlays.Utils {
         /// <summary> Where the last keyframe at or before a time of a video is, which is where a copy of it has to start. </summary>
         static double GetKeyframeBefore(string videoPath, double time) {
             try {
-                using var process = Process.Start(new ProcessStartInfo {
+                using var process = ChildProcesses.Start(new ProcessStartInfo {
                     CreateNoWindow = true,
                     RedirectStandardOutput = true,
                     UseShellExecute = false,
@@ -1031,6 +1035,7 @@ namespace RePlays.Utils {
             });
 
             process.Start();
+            ChildProcesses.Add(process);
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
             process.WaitForExit();
@@ -1045,7 +1050,7 @@ namespace RePlays.Utils {
                 Arguments = $"-v error -i \"{outputFile}\""
             };
 
-            using var verifyClipProcess = Process.Start(verifyClip);
+            using var verifyClipProcess = ChildProcesses.Start(verifyClip);
             string output = verifyClipProcess.StandardOutput.ReadToEnd();
             Logger.WriteLine("Output: " + output);
             verifyClipProcess.WaitForExit();
@@ -1148,7 +1153,9 @@ namespace RePlays.Utils {
         }
 
         public static void PurgeTempVideos() {
-            var tempVideos = Directory.GetFiles(GetTempFolder(), "*.mp4*", SearchOption.AllDirectories);
+            // with what an ffmpeg that was ended on exit left half written
+            string[] tempVideos = [.. Directory.GetFiles(GetTempFolder(), "*.mp4*", SearchOption.AllDirectories),
+                .. Directory.GetFiles(GetTempFolder(), "*.part", SearchOption.AllDirectories)];
 
             if (tempVideos.Length == 0) return;
 

@@ -140,7 +140,7 @@ namespace RePlays.Recorders {
                     CreateNoWindow = true,
                 };
                 foreach (var argument in new[] { "-v", "error", "-y", "-i", manifests[0], "-c", "copy", path }) ffmpeg.ArgumentList.Add(argument);
-                using var process = Process.Start(ffmpeg);
+                using var process = ChildProcesses.Start(ffmpeg);
                 await process.WaitForExitAsync();
                 return process.ExitCode == 0 && File.Exists(path) && new FileInfo(path).Length > 0;
             }

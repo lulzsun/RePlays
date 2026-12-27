@@ -43,6 +43,7 @@ namespace RePlays.Utils {
             process.OutputDataReceived += (s, e) => ffmpeg_input(e.Data, process, data.game);
             process.ErrorDataReceived += (s, e) => ffmpeg_input(e.Data, process, data.game);
             process.Start();
+            ChildProcesses.Add(process);
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
 
@@ -150,6 +151,7 @@ namespace RePlays.Utils {
                 else Logger.WriteLine("E: " + e.Data);
             };
             process.Start();
+            ChildProcesses.Add(process);
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
             process.WaitForExit();
@@ -193,7 +195,7 @@ namespace RePlays.Utils {
                 Arguments = $"-v error -i \"{compressedFileSize}\""
             };
 
-            using var verifyProcess = Process.Start(startInfo);
+            using var verifyProcess = ChildProcesses.Start(startInfo);
             string output = verifyProcess.StandardOutput.ReadToEnd();
             Logger.WriteLine("Output: " + output);
             verifyProcess.WaitForExit();

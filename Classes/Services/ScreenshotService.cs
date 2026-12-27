@@ -153,7 +153,7 @@ namespace RePlays.Services {
             arguments.AddRange(["-frames:v", "1", "-update", "1", "-vf", "scale=640:-2" + colours, ThumbnailPath(path)]);
             foreach (var argument in arguments) ffmpeg.ArgumentList.Add(argument);
 
-            using var process = Process.Start(ffmpeg);
+            using var process = ChildProcesses.Start(ffmpeg);
             var errors = process.StandardError.ReadToEndAsync();
             if (stdin != null) {
                 try {
