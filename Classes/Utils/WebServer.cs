@@ -634,7 +634,7 @@ namespace RePlays.Classes.Utils {
                                 return;
                             }
                             if (int.TryParse(body["volume"]?.ToString(), out var volume)) {
-                                device.deviceVolume = Math.Clamp(volume, 0, 100);
+                                device.deviceVolume = Math.Clamp(volume, 0, 200);
                             }
                             if (bool.TryParse(body["denoiser"]?.ToString(), out var denoiser)) {
                                 device.denoiser = denoiser;

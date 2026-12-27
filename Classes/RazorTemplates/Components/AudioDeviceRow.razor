@@ -18,7 +18,7 @@
 
 <div class="flex items-center gap-3 px-1 py-1">
 	<span class="label-text w-48 shrink-0 truncate" title="@device.deviceLabel">@device.deviceLabel</span>
-	<input type="range" name="volume" min="0" max="100" step="1" value="@device.deviceVolume"
+	<input type="range" name="volume" min="0" max="200" step="1" value="@device.deviceVolume"
 		   class="range range-xs focusable flex-1"
 		   hx-put="@route" hx-trigger="change" hx-swap="none"
 		   oninput="this.nextElementSibling.innerText = this.value + '%';" />
