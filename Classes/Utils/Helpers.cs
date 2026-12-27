@@ -369,18 +369,21 @@ namespace RePlays.Utils {
             string playsFolder = GetPlaysFolder();
 
             // thumbnails are looked up in this one listing, a File.Exists per video is slow on hard drives
-            List<FileInfo> allfiles = [];
+            List<FileInfo> allfiles = [], photos = [];
             HashSet<string> thumbnails = new(pathComparer);
             foreach (FileInfo file in new DirectoryInfo(playsFolder).EnumerateFiles("*.*", SearchOption.AllDirectories)) {
                 if (videoExtensions.Any(file.Extension.Equals)) allfiles.Add(file);
+                else if (file.Directory.Name != ".thumbs" && Path.GetFileNameWithoutExtension(file.Name).EndsWith(ScreenshotService.Suffix)
+                    && ScreenshotService.Extensions.Any(ext => ext.Equals(file.Extension, StringComparison.OrdinalIgnoreCase))) photos.Add(file);
                 else if (thumbnailExtensions.Any(file.Extension.Equals)) thumbnails.Add(file.FullName);
             }
-            allfiles = (sortBy switch {
-                "Latest" => allfiles.OrderByDescending(file => file.CreationTime),
-                "Oldest" => allfiles.OrderBy(file => file.CreationTime),
-                "Smallest" => allfiles.OrderBy(file => file.Length),
-                _ => allfiles.OrderByDescending(file => file.Length),
+            List<FileInfo> Sorted(List<FileInfo> files) => (sortBy switch {
+                "Latest" => files.OrderByDescending(file => file.CreationTime),
+                "Oldest" => files.OrderBy(file => file.CreationTime),
+                "Smallest" => files.OrderBy(file => file.Length),
+                _ => files.OrderByDescending(file => file.Length),
             }).ToList();
+            allfiles = Sorted(allfiles);
 
             VideoList videoList = new() {
                 game = game,
@@ -388,6 +391,7 @@ namespace RePlays.Utils {
                 sortBy = sortBy,
                 sessions = [],
                 clips = [],
+                photos = [],
                 corrupted = []
             };
 
@@ -446,7 +450,21 @@ namespace RePlays.Utils {
                     videoList.corrupted.Add(video);
                 }
             }
-            Logger.WriteLine($"Parsed '{videoList.sessions.Count + videoList.clips.Count}' video files. Sessions: {videoList.sessions.Count}, Clips: {videoList.clips.Count}, Corrupted: {videoList.corrupted.Count}.");
+            foreach (FileInfo file in Sorted(photos)) {
+                Video photo = new() {
+                    size = file.Length,
+                    date = file.CreationTime,
+                    fileName = file.Name,
+                    game = file.Directory.Name,
+                    folder = "",
+                };
+                if (!videoList.games.Contains(photo.game)) videoList.games.Add(photo.game);
+                if (!game.Equals(photo.game) && !game.Equals("All Games")) continue;
+                if (thumbnails.Contains(ScreenshotService.ThumbnailPath(file.FullName))) photo.thumbnail = Path.GetFileName(ScreenshotService.ThumbnailPath(file.FullName));
+                videoList.photos.Add(photo);
+                videoList.photosSize += photo.size;
+            }
+            Logger.WriteLine($"Parsed '{videoList.sessions.Count + videoList.clips.Count}' video files. Sessions: {videoList.sessions.Count}, Clips: {videoList.clips.Count}, Photos: {videoList.photos.Count}, Corrupted: {videoList.corrupted.Count}.");
 
             videoList.games.Sort();
 
@@ -706,7 +724,9 @@ namespace RePlays.Utils {
         public static void DeleteVideo(string filePath, bool automatic = false) {
             var metaPath = Path.Join(Path.GetDirectoryName(filePath), ".thumbs/");
             string[] metaFileExtensions = new string[] { ".png", ".jpg", ".webp", ".metadata", ".waveform" };
-            IEnumerable<string> metaFilesToDelete = metaFileExtensions.SelectMany(ext => Directory.GetFiles(metaPath, Path.GetFileNameWithoutExtension(filePath) + ext));
+            // a picture that was put in the folder by hand has no .thumbs beside it
+            IEnumerable<string> metaFilesToDelete = !Directory.Exists(metaPath) ? [] :
+                metaFileExtensions.SelectMany(ext => Directory.GetFiles(metaPath, Path.GetFileNameWithoutExtension(filePath) + ext)).ToList();
 
             var storageSettings = SettingsService.Settings.storageSettings;
             if (automatic ? storageSettings.cleanupToRecycleBin : storageSettings.deleteToRecycleBin) {

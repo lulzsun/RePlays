@@ -105,11 +105,25 @@ html[data-decky][data-input=pointer] #controls [data-input=keys] {
 /* Back is only offered while there is something to leave: the same things goBack() looks for */
 #controls .back,
 #controls .album,
-#controls .player {
+#controls .player,
+#controls .viewer {
     display: none;
 }
 
-body:has(dialog[open], details.dropdown[open], #settings-nav:checked, #player-nav:checked, input[name=page-tabs]:checked + [role=tabpanel] input[name=video]:checked) #controls .back {
+/*
+    The photo viewer is worked by buttons of its own, for as long as photoControl() in index.js
+    would take them. They stand in for its bar along the bottom, which is the mouse's.
+*/
+body:has(#viewer-nav:checked):not(:has(dialog[open], #settings-nav:checked)) #controls .viewer {
+    display: flex;
+}
+
+body:has(#viewer-nav:checked):not(:has(dialog[open], #settings-nav:checked)) #controls .ok,
+html:not([data-input=pointer]) #photoBarElement {
+    display: none;
+}
+
+body:has(dialog[open], details.dropdown[open], #settings-nav:checked, #player-nav:checked, #viewer-nav:checked, input[name=page-tabs]:checked + [role=tabpanel] input[name=video]:checked) #controls .back {
     display: flex;
 }
 
@@ -155,7 +169,8 @@ html:not([data-input=pointer]) .modal::backdrop {
 }
 
 body:has(#sessionsList input[name=video]:checked) #sessionsSortControls .video-selection,
-body:has(#clipsList input[name=video]:checked) #clipsSortControls .video-selection {
+body:has(#clipsList input[name=video]:checked) #clipsSortControls .video-selection,
+body:has(#photosList input[name=video]:checked) #photosSortControls .video-selection {
     display: flex;
 }
 
@@ -167,13 +182,15 @@ body:has(#clipsList input[name=video]:checked) #clipsSortControls .video-selecti
 #top-bar,
 #toast-container,
 #sessionsSortControls,
-#clipsSortControls {
+#clipsSortControls,
+#photosSortControls {
     display: none;
 }
 
 #top-bar:has([id^=toast-id-]),
 body:has(#sessions-nav:checked) #top-bar:has(#sessionsSortControls > *),
-body:has(#clips-nav:checked) #top-bar:has(#clipsSortControls > *) {
+body:has(#clips-nav:checked) #top-bar:has(#clipsSortControls > *),
+body:has(#photos-nav:checked) #top-bar:has(#photosSortControls > *) {
     display: flex;
 }
 
@@ -182,7 +199,8 @@ body:has(#clips-nav:checked) #top-bar:has(#clipsSortControls > *) {
 }
 
 body:has(#sessions-nav:checked) #sessionsSortControls,
-body:has(#clips-nav:checked) #clipsSortControls {
+body:has(#clips-nav:checked) #clipsSortControls,
+body:has(#photos-nav:checked) #photosSortControls {
     display: contents;
 }
 
@@ -290,20 +308,22 @@ html:has(body.content-overflow-y) {
 
 body:has(#sessions-nav:checked):not(:has(#settings-nav:checked)) #sidebar [data-page=sessions],
 body:has(#clips-nav:checked):not(:has(#settings-nav:checked)) #sidebar [data-page=clips],
+body:has(:is(#photos-nav, #viewer-nav):checked):not(:has(#settings-nav:checked)) #sidebar [data-page=photos],
 body:has(#settings-nav:checked) #sidebar [data-page=settings] {
     color: oklch(var(--p));
     box-shadow: var(--mark);
 }
 
 /* daisyUI's .tab-content has a transparent border (--tab-border), which shows around the video's black */
-#player-page {
+#player-page,
+#viewer-page {
     margin-top: 0;
     border-width: 0;
 }
 
 /* The player does without the bar across the top, and with a pad, or in Steam's Game Mode, without the rail too. */
 body:has(#player-nav:checked) #top-bar,
-html:is([data-decky], [data-input=pad]) body:has(#player-nav:checked) #sidebar {
+html:is([data-decky], [data-input=pad]) body:has(:is(#player-nav, #viewer-nav):checked) #sidebar {
     display: none;
 }
 

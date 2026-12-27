@@ -215,6 +215,7 @@ namespace RePlays.Classes.Utils {
                         routes.MapGet("/", RenderIndexHtml);
                         routes.MapGet("sessions", RenderIndexHtml);
                         routes.MapGet("clips", RenderIndexHtml);
+                        routes.MapGet("photos", RenderIndexHtml);
                         routes.MapGet("player/{*path}", RenderIndexHtml);
 
                         // The interface names a video by its path inside the plays folder
@@ -429,6 +430,24 @@ namespace RePlays.Classes.Utils {
                         // What the record keybind does, for where there is no keyboard to press it on
                         routes.MapPost("recording/start", async context => {
                             RecordingService.StartRecording(true);
+                            await Respond(context);
+                        });
+
+                        // What the screenshot keybind does
+                        routes.MapPost("screenshot", async context => {
+                            await ScreenshotService.Capture();
+                            await Respond(context);
+                        });
+
+                        // The frame the editor is showing, saved as a screenshot beside its video
+                        routes.MapPost("videos/screenshot", async context => {
+                            var form = await context.Request.ReadFormAsync();
+                            var filePath = ResolveVideo(form["video"]);
+                            if (filePath == null || !double.TryParse(form["time"], NumberStyles.Float, CultureInfo.InvariantCulture, out var time) || time < 0) {
+                                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                                return;
+                            }
+                            if (await ScreenshotService.FromVideo(filePath, time) == null) DisplayModal("Failed to save screenshot", "Error", "warning");
                             await Respond(context);
                         });
 

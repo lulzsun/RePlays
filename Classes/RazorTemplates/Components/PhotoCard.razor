@@ -1,0 +1,58 @@
+@using RePlays.Utils
+@using System.Text.Json
+
+@code {
+    [Parameter]
+    public Video photo { get; set; }
+}
+
+@{
+    // how the routes know this picture: its path inside the plays folder
+    var path = $"{photo.game}/{photo.fileName}";
+    var src = $"{photo.folder}/{photo.game}/{photo.fileName}";
+    // a picture that was not taken here has no small copy, and shows itself
+    var thumb = photo.thumbnail == null ? src : $"{photo.folder}/{photo.game}/.thumbs/{photo.thumbnail}";
+}
+
+@* A VideoCard for a picture: the same three controls, and the same class, which is what the
+   keys and the styles of a card go by. The button opens the picture (see showPhoto in index.js). *@
+<div class="video-card relative w-full h-full group border border-slate-600 has-[input:checked]:border-[oklch(var(--p))]">
+    <input type="checkbox" name="video" value="@path"
+           class="z-[6] absolute top-1 left-1 checkbox checkbox-sm bg-base-100 focusable opacity-0 group-hover:opacity-100 focus:opacity-100 checked:opacity-100 [@@media(hover:none)]:opacity-100" />
+    <details class="z-[6] absolute top-1 right-1 dropdown dropdown-end opacity-0 group-hover:opacity-100 focus-within:opacity-100 open:opacity-100 [@@media(hover:none)]:opacity-100"
+             onfocusout="setTimeout(() => { if (!this.contains(document.activeElement)) this.open = false; });">
+        <summary class="btn btn-xs btn-circle focusable">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+                <path d="M3 9.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z" />
+            </svg>
+        </summary>
+        <ul class="dropdown-content menu z-[1] w-max mt-1 p-2 shadow bg-base-200 rounded-box"
+            hx-vals="@JsonSerializer.Serialize(new { video = path })" hx-swap="none"
+            onclick="this.closest('details').open = false;">
+            <li><button class="focusable" hx-post="/videos/show" hx-t="videos.card.showInFolder" hx-ext="i18n" /></li>
+            <li><button class="focusable" hx-post="/videos/delete" hx-indicator="closest .video-card" hx-t="videos.card.delete" hx-ext="i18n" /></li>
+        </ul>
+    </details>
+    @* covers the card while it is being deleted, as on a VideoCard *@
+    <div class="z-[7] absolute inset-0 hidden group-[.htmx-request]:flex items-center justify-center bg-base-100/60">
+        <span class="loading loading-spinner"></span>
+    </div>
+    <button class="focusable relative w-full block h-full" data-src="@src" onclick="showPhoto(this.dataset.src)">
+        <div class="relative w-full aspect-video overflow-hidden bg-black">
+            <div class="z-[3] absolute w-full h-full bg-black opacity-0 group-hover:opacity-50"></div>
+            <img class="absolute w-full h-full object-contain" loading="lazy" alt="" src="@thumb" />
+        </div>
+        <div class="bg-base-200 w-full p-2 sm:p-4 text-left text-xs font-medium">
+            @photo.game
+            <p class="text-gray-700 dark:text-gray-400 font-light">
+                <time datetime="@photo.date.ToString("s")" hx-ext="i18n" /> |
+                @((photo.size == 0) ? "0 Bytes" :
+                    $"{Math.Round((double)photo.size / Math.Pow(1024, Math.Floor(Math.Log(photo.size) / Math.Log(1024))), 2)} " +
+                    (new[] { "Bytes", "KB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB" })[
+                    (int)Math.Floor(Math.Log(photo.size) / Math.Log(1024))
+                    ]
+                )
+            </p>
+        </div>
+    </button>
+</div>

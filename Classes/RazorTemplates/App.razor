@@ -40,6 +40,16 @@
                         <span hx-ext="i18n" hx-t="navbar.clips" />
                     </button>
                 </li>
+                <li class="max-lg:flex-1">
+                    <button data-page="photos" class="@navButton" onclick="showPhotos();">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="@navIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="3" y="5" width="18" height="14" rx="1" />
+                            <circle cx="8.5" cy="10" r="1.5" />
+                            <path d="m21 16-5-5-8 8" />
+                        </svg>
+                        <span hx-ext="i18n" hx-t="navbar.photos" />
+                    </button>
+                </li>
                 <li class="max-lg:flex-1 lg:mt-auto">
                     <button data-page="settings" class="@navButton" onclick="showSettings();">
                         <svg xmlns="http://www.w3.org/2000/svg" class="@navIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -61,6 +71,7 @@
         <div id="top-bar" class="relative z-[101] flex-wrap items-center justify-between shrink-0 gap-x-2 sm:gap-x-4 gap-y-2 px-3 sm:px-4 py-3 sm:py-5 bg-base-300">
             <div id="sessionsSortControls" />
             <div id="clipsSortControls" />
+            <div id="photosSortControls" />
             @* A recording comes first, and the rest side by side in the list after it (Toast.razor
                says which of the two). They stay one line: when they do not fit, the bell takes the
                place of the list, with how many there are, and opens them as a menu (see #toast-menu
@@ -125,6 +136,65 @@
                     </div>
                 </div>
 
+                <input id="photos-nav" type="radio" name="page-tabs" role="tab" class="tab !hidden" disabled />
+                <div id="photos-page" role="tabpanel" class="tab-content flex-1 overflow-y-auto" />
+
+                @* The picture a card of the photos page opens (see showPhoto in index.js): a page like
+                   the player, without the bar across the top. The wheel zooms and a drag moves the
+                   picture. Nothing in it is a stop for the focus: the keys and a pad have buttons
+                   of their own, which the footer names (see photoControl), and stand in for the bar
+                   along the bottom, which is the mouse's. *@
+                <input id="viewer-nav" type="radio" name="page-tabs" role="tab" class="tab !hidden" disabled />
+                <div id="viewer-page" role="tabpanel" class="tab-content flex-1 overflow-hidden">
+                    <div class="flex flex-col h-full select-none">
+                        <div id="photoStageElement" class="relative flex flex-1 min-h-0 items-center justify-center overflow-hidden bg-black">
+                            <img class="max-w-full max-h-full object-contain cursor-grab" alt="" draggable="false" />
+                        </div>
+                        <div id="photoBarElement" class="flex flex-initial flex-wrap items-center justify-between gap-x-2 gap-y-1 p-1.5">
+                            <div class="join">
+                                <button type="button" tabindex="-1" class="btn btn-sm join-item" onclick="photoControl('previous');"
+                                        hx-t-title="photos.previous" hx-ext="i18n">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M11.354 1.646a.5.5 0 0 1 0 .708L5.707 8l5.647 5.646a.5.5 0 0 1-.708.708l-6-6a.5.5 0 0 1 0-.708l6-6a.5.5 0 0 1 .708 0z" /></svg>
+                                </button>
+                                <span id="photoCountElement" class="btn btn-sm join-item no-animation pointer-events-none tabular-nums" />
+                                <button type="button" tabindex="-1" class="btn btn-sm join-item" onclick="photoControl('next');"
+                                        hx-t-title="photos.next" hx-ext="i18n">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M4.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L10.293 8 4.646 2.354a.5.5 0 0 1 0-.708z" /></svg>
+                                </button>
+                            </div>
+                            <span id="photoNameElement" class="min-w-0 flex-1 truncate text-center text-xs opacity-70" />
+                            <div class="join">
+                                <button type="button" tabindex="-1" class="btn btn-sm join-item" onclick="photoControl('zoomOut');"
+                                        hx-t-title="player.zoom.out" hx-ext="i18n">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M4 8a.5.5 0 0 1 .5-.5h7a.5.5 0 0 1 0 1h-7A.5.5 0 0 1 4 8z" /></svg>
+                                </button>
+                                <button type="button" tabindex="-1" id="photoZoomElement" class="btn btn-sm join-item tabular-nums" onclick="photoControl('reset');"
+                                        hx-t-title="photos.zoom.reset" hx-ext="i18n">100%</button>
+                                <button type="button" tabindex="-1" class="btn btn-sm join-item" onclick="photoControl('zoomIn');"
+                                        hx-t-title="player.zoom.in" hx-ext="i18n">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M8 4a.5.5 0 0 1 .5.5v3h3a.5.5 0 0 1 0 1h-3v3a.5.5 0 0 1-1 0v-3h-3a.5.5 0 0 1 0-1h3v-3A.5.5 0 0 1 8 4z" /></svg>
+                                </button>
+                            </div>
+                            <div class="join">
+                                <button type="button" tabindex="-1" class="btn btn-sm join-item" onclick="photoControl('show');"
+                                        hx-t-title="videos.card.showInFolder" hx-ext="i18n">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M.54 3.87.5 3a2 2 0 0 1 2-2h3.672a2 2 0 0 1 1.414.586l.828.828A2 2 0 0 0 9.828 3h3.982a2 2 0 0 1 1.992 2.181l-.637 7A2 2 0 0 1 13.174 14H2.826a2 2 0 0 1-1.991-1.819l-.637-7a1.99 1.99 0 0 1 .342-1.31zM2.19 4a1 1 0 0 0-.996 1.09l.637 7a1 1 0 0 0 .995.91h10.348a1 1 0 0 0 .995-.91l.637-7A1 1 0 0 0 13.81 4H2.19z" /></svg>
+                                </button>
+                                <button type="button" tabindex="-1" class="btn btn-sm join-item btn-error" onclick="photoControl('delete');"
+                                        hx-t-title="videos.card.delete" hx-ext="i18n">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0V6z" /><path fill-rule="evenodd" d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1v1zM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4H4.118zM2.5 3V2h11v1h-11z" /></svg>
+                                </button>
+                            </div>
+                            <div class="join">
+                                <button type="button" tabindex="-1" class="btn btn-sm join-item" onclick="photoControl('close');"
+                                        hx-t-title="controls.back" hx-ext="i18n">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z" /></svg>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <input id="settings-nav" type="checkbox" class="modal-toggle" />
                 <div id="settings-dialog" class="modal hidden" role="dialog">
                     @* definite height + no scrolling here, so the settings pane scrolls instead of the whole box *@
@@ -175,6 +245,31 @@
                 <kbd data-input="keys" class="kbd kbd-sm">O</kbd>
                 <span data-input="pad" class="@padButton">+</span>
                 <span hx-t="controls.options" hx-ext="i18n" />
+            </span>
+            @* these are the photo viewer's, which is worked by buttons alone as well *@
+            <span class="viewer items-center gap-2">
+                <kbd data-input="keys" class="kbd kbd-sm">PgUp</kbd>
+                <kbd data-input="keys" class="kbd kbd-sm">PgDn</kbd>
+                <span data-input="pad" class="@padButton">L</span>
+                <span data-input="pad" class="@padButton">R</span>
+                <span hx-t="controls.browse" hx-ext="i18n" />
+            </span>
+            <span class="viewer items-center gap-2">
+                <kbd data-input="keys" class="kbd kbd-sm">&minus;</kbd>
+                <kbd data-input="keys" class="kbd kbd-sm">+</kbd>
+                <span data-input="pad" class="@padButton">X</span>
+                <span data-input="pad" class="@padButton">Y</span>
+                <span hx-t="controls.zoom" hx-ext="i18n" />
+            </span>
+            <span class="viewer items-center gap-2">
+                <kbd data-input="keys" class="kbd kbd-sm">O</kbd>
+                <span data-input="pad" class="@padButton">&minus;</span>
+                <span hx-t="videos.card.showInFolder" hx-ext="i18n" />
+            </span>
+            <span class="viewer items-center gap-2">
+                <kbd data-input="keys" class="kbd kbd-sm">Del</kbd>
+                <span data-input="pad" class="@padButton">+</span>
+                <span hx-t="videos.card.delete" hx-ext="i18n" />
             </span>
             @* these are the player's, which is worked by buttons alone, OK being its options *@
             <span class="player items-center gap-2">

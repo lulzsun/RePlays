@@ -2,6 +2,7 @@
   "navbar": {
     "sessions": "Sessions",
     "clips": "Clips",
+    "photos": "Photos",
     "settings": "Settings"
   },
   "settings": {
@@ -126,7 +127,8 @@
       "listening": "Press any key...",
       "enable": "Enable",
       "action.StartStopRecording": "Start / Stop Recording",
-      "action.CreateBookmark": "Create Bookmark"
+      "action.CreateBookmark": "Create Bookmark",
+      "action.TakeScreenshot": "Take Screenshot"
     },
     "upload": {
       "title": "Upload",
@@ -204,6 +206,7 @@
     "sort.smallest": "Smallest",
     "sort.largest": "Largest",
     "selected": "selected video",
+    "selected.photos": "selected photo",
     "selected.none": "Unselect All",
     "selected.all": "Select All",
     "selected.delete": "Delete",
@@ -236,6 +239,11 @@
     "upload.destination.Custom": "Custom",
     "upload.public": "Public"
   },
+  "photos": {
+    "previous": "Previous Photo",
+    "next": "Next Photo",
+    "zoom.reset": "Reset Zoom"
+  },
   "player": {
     "playPause": "Play / Pause",
     "rewind": "Rewind 5 Seconds",
@@ -249,6 +257,7 @@
     "clips.end": "End Clip Here",
     "clips.remove": "Remove Clip",
     "bookmark": "Bookmark",
+    "screenshot": "Screenshot",
     "bookmarks.remove": "Remove Bookmark",
     "bookmarks.filter": "Filter Bookmarks",
     "bookmarks.type.Manual": "Manual",
@@ -266,6 +275,8 @@
     "select": "Select",
     "options": "Options",
     "jump": "Jump",
+    "browse": "Previous / Next",
+    "zoom": "Zoom",
     "back": "Back",
     "ok": "OK"
   },
@@ -276,6 +287,7 @@
   "toast": {
     "recording": "Recording",
     "recording.stop": "Stop",
+    "screenshot": "Screenshot saved",
     "all": "Notifications"
   }
 }

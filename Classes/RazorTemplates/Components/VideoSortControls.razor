@@ -35,7 +35,7 @@
    phone-sized window it gets a line to itself, under the rest. *@
 <div class="video-selection order-1 flex-wrap gap-2 sm:gap-4 items-center max-sm:order-last max-sm:w-full">
 	<span class="label-text">
-		<span id="@(type + "-selected")">0</span> <span hx-t="videos.selected" hx-ext="i18n" />
+		<span id="@(type + "-selected")">0</span> <span hx-t="@(type == "photos" ? "videos.selected.photos" : "videos.selected")" hx-ext="i18n" />
 	</span>
 	<button class="focusable btn max-sm:h-9 max-sm:min-h-0 max-sm:px-2 max-sm:text-xs" onclick="selectVideos('@type', false);" hx-t="videos.selected.none" hx-ext="i18n" />
 	<button class="focusable btn max-sm:h-9 max-sm:min-h-0 max-sm:px-2 max-sm:text-xs" onclick="selectVideos('@type', true);" hx-t="videos.selected.all" hx-ext="i18n" />
@@ -71,7 +71,9 @@
 		<h3 class="shrink-0 py-4 text-lg border-b border-base-content/20 truncate" />
 		<input type="hidden" name="video" />
 		<ul class="w-full max-w-xl mx-auto mt-3 p-1" hx-include="@($"#{type}-options input")" hx-swap="none">
-			<li><button type="button" class="@entry" hx-get="/videos/compress" hx-t="videos.card.compress" hx-ext="i18n" /></li>
+			@if (type != "photos") {
+				<li><button type="button" class="@entry" hx-get="/videos/compress" hx-t="videos.card.compress" hx-ext="i18n" /></li>
+			}
 			@if (type == "clips") {
 				<li><button type="button" class="@entry" hx-get="/videos/upload" hx-t="videos.card.upload" hx-ext="i18n" /></li>
 			}

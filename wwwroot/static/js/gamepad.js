@@ -87,7 +87,7 @@ const Gamepad = {
   // A direction moves the focus, except in the player, which has nothing to move it between and
   // seeks or turns the volume instead (see playerControl in video_editor.js).
   move: function (direction) {
-    if (!playerControl(direction)) SpatialNavigation.move(direction);
+    if (!photoControl(direction) && !playerControl(direction)) SpatialNavigation.move(direction);
   },
 
   buttonPressed: function (buttonIndex) {
@@ -126,6 +126,11 @@ const Gamepad = {
     }
     this.buttons[buttonIndex] = true;
     this.noteInput();
+
+    // The photo viewer has the pad to itself while it is up: the shoulders browse, X and Y or
+    // the triggers zoom, - shows the picture in its folder, + deletes it, and A does nothing.
+    const inViewer = photoControl({ 2: 'zoomOut', 3: 'zoomIn', 4: 'previous', 5: 'next', 6: 'zoomOut', 7: 'zoomIn', 8: 'show', 9: 'delete' }[buttonIndex]);
+    if (inViewer && buttonIndex !== 1 && buttonIndex < 12) return;
 
     // The player has the pad to itself while it is up: Y, X, the shoulders and the triggers are
     // its own, and A opens its options. Only B and the directions go on from here.

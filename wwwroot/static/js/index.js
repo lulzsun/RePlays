@@ -23,6 +23,15 @@ document.addEventListener('pointermove', function (e) {
 }, true);
 
 document.addEventListener('keydown', function (e) {
+  // the photo viewer has these keys to itself while it is up
+  const photoKey = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', PageUp: 'previous', PageDown: 'next', '+': 'zoomIn', '=': 'zoomIn', '-': 'zoomOut', '0': 'reset', o: 'show', O: 'show', Delete: 'delete' }[e.key];
+  if (photoKey !== undefined && !e.ctrlKey && !e.altKey && !e.metaKey && photoControl(photoKey)) {
+    if (e.isTrusted && (e.key.startsWith('Arrow') || e.key.startsWith('Page'))) setInputMode('keys');
+    e.preventDefault();
+    e.stopPropagation();
+    return;
+  }
+
   const navigating = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'Enter', 'Escape'].includes(e.key);
   // In the player the arrows seek and set the volume (see playerControl in video_editor.js) and
   // Escape closes it: shortcuts like its other keys, which someone with a mouse in hand uses as
@@ -65,9 +74,10 @@ function goBack() {
   }
   else if (document.getElementById('settings-nav').checked) hideSettings();
   else if (document.getElementById('player-nav').checked) window.history.back();
+  else if (document.getElementById('viewer-nav').checked) photoControl('close');
   else {
     // on the page of videos that is showing, it lets go of the ones that are ticked
-    const type = ['sessions', 'clips'].find(type => document.getElementById(type + '-nav').checked);
+    const type = ['sessions', 'clips', 'photos'].find(type => document.getElementById(type + '-nav').checked);
     if (document.querySelector(`#${type}List input[name=video]:checked`) === null) return false;
     selectVideos(type, false);
   }
@@ -294,6 +304,9 @@ const handlePopState = function (e) {
     case "/clips":
       showClips(false);
       break;
+    case "/photos":
+      showPhotos(false);
+      break;
     case "/sessions":
     default:
       if (url.startsWith("/player/")) {
@@ -326,6 +339,160 @@ function showClips(e) {
   document.getElementById('clips-nav').checked = true;
   playPauseVideo();
   if (e === undefined || e !== false) window.history.pushState('/clips', '/clips', '/clips');
+}
+
+function showPhotos(e) {
+  document.getElementById('settings-nav').checked = false;
+  if (document.getElementById('photos-nav').checked) {
+    return;
+  }
+  document.getElementById('photos-nav').checked = true;
+  playPauseVideo();
+  if (e === undefined || e !== false) window.history.pushState('/photos', '/photos', '/photos');
+}
+
+// The photo viewer (see #viewer-page in App.razor): how far the picture is zoomed in, and how far
+// it is moved off the middle, in pixels.
+const photoView = { scale: 1, x: 0, y: 0, path: '' };
+
+// The pictures of the photos page, in its order: what the viewer steps through.
+function photoCards() {
+  return [...document.querySelectorAll('#photosList .video-card')].map(card => ({
+    path: card.querySelector('input[name=video]').value,
+    src: card.querySelector(':scope > button').dataset.src,
+    button: card.querySelector(':scope > button')
+  }));
+}
+
+function applyPhotoView() {
+  const stage = document.getElementById('photoStageElement'), image = stage.querySelector('img');
+  // no further than its edges: a picture smaller than the window stays in the middle
+  const reach = (size, room) => Math.max(0, (size * photoView.scale - room) / 2);
+  const reachX = reach(image.offsetWidth, stage.clientWidth), reachY = reach(image.offsetHeight, stage.clientHeight);
+  photoView.x = Math.max(-reachX, Math.min(reachX, photoView.x));
+  photoView.y = Math.max(-reachY, Math.min(reachY, photoView.y));
+  image.style.transform = `translate(${photoView.x}px, ${photoView.y}px) scale(${photoView.scale})`;
+  document.getElementById('photoZoomElement').textContent = Math.round(photoView.scale * 100) + '%';
+}
+
+// Zooms by a factor, keeping in place the point that is (x, y) from the middle of the picture's room.
+function zoomPhoto(factor, x = 0, y = 0) {
+  const scale = Math.max(1, Math.min(8, photoView.scale * factor));
+  photoView.x = x - (x - photoView.x) * scale / photoView.scale;
+  photoView.y = y - (y - photoView.y) * scale / photoView.scale;
+  photoView.scale = scale;
+  applyPhotoView();
+}
+
+// Opens a picture of the photos page in the viewer, which takes the page's place.
+function showPhoto(src) {
+  const photos = photoCards(), index = photos.findIndex(photo => photo.src === src);
+  if (index === -1) return;
+  photoView.path = photos[index].path;
+  document.querySelector('#photoStageElement img').src = src;
+  document.getElementById('photoCountElement').textContent = `${index + 1} / ${photos.length}`;
+  document.getElementById('photoNameElement').textContent = photoView.path;
+  Object.assign(photoView, { scale: 1, x: 0, y: 0 });
+  applyPhotoView();
+  document.getElementById('viewer-nav').checked = true;
+  // the card that opened it is out of sight now, and would have the next key to itself
+  document.activeElement?.blur();
+}
+
+// What the viewer's bar, the keys and a pad do in it. Says whether the viewer was the one to ask,
+// whatever was asked of it, like playerControl: it is not while a modal or the settings are up.
+// A direction moves a picture that is zoomed in, and goes on to the one beside it otherwise.
+function photoControl(action) {
+  if (!document.getElementById('viewer-nav')?.checked || document.querySelector('dialog[open], #settings-nav:checked') !== null) return false;
+  if (photoView.scale === 1 && (action === 'left' || action === 'right')) action = action === 'left' ? 'previous' : 'next';
+
+  const photos = photoCards(), index = photos.findIndex(photo => photo.path === photoView.path);
+  const close = () => {
+    document.getElementById('photos-nav').checked = true;
+    // back on the card it was opened from, or the one that it was left on
+    if (document.documentElement.dataset.input !== 'pointer') (photoCards()[Math.max(index, 0)]?.button ?? document.querySelector('#sidebar [data-page=photos]')).focus();
+  };
+
+  switch (action) {
+    case 'previous':
+    case 'next': {
+      const photo = photos[index + (action === 'next' ? 1 : -1)];
+      if (photo !== undefined) showPhoto(photo.src);
+      break;
+    }
+    case 'zoomIn':
+      zoomPhoto(1.5);
+      break;
+    case 'zoomOut':
+      zoomPhoto(1 / 1.5);
+      break;
+    case 'reset':
+      zoomPhoto(0);
+      break;
+    case 'left':
+    case 'right':
+    case 'up':
+    case 'down':
+      // the picture goes the other way: the window is what moves over it
+      photoView.x += { left: 100, right: -100 }[action] ?? 0;
+      photoView.y += { up: 100, down: -100 }[action] ?? 0;
+      applyPhotoView();
+      break;
+    case 'show':
+      htmx.ajax('POST', '/videos/show', { target: document.body, values: { video: photoView.path }, swap: 'none' });
+      break;
+    case 'delete':
+      // the answer is the list without it, after which the viewer moves on to the picture
+      // that took its place, or shuts with the last one gone
+      htmx.ajax('POST', '/videos/delete', { target: document.body, values: { video: photoView.path }, swap: 'none' }).then(() => {
+        const left = photoCards(), next = left[Math.min(index, left.length - 1)];
+        if (next !== undefined) showPhoto(next.src);
+        else close();
+      });
+      break;
+    case 'close':
+      close();
+      break;
+  }
+  return true;
+}
+
+// The mouse in the viewer: the wheel zooms on where it points, a drag moves the picture, and a
+// double click zooms in or back out.
+{
+  const onStage = e => e.target instanceof Element ? e.target.closest('#photoStageElement') : null;
+  const fromMiddle = (stage, e) => {
+    const box = stage.getBoundingClientRect();
+    return [e.clientX - box.left - box.width / 2, e.clientY - box.top - box.height / 2];
+  };
+
+  document.addEventListener('wheel', function (e) {
+    const stage = onStage(e);
+    if (stage === null) return;
+    e.preventDefault();
+    zoomPhoto(e.deltaY < 0 ? 1.25 : 1 / 1.25, ...fromMiddle(stage, e));
+  }, { passive: false });
+
+  let drag = null;
+  document.addEventListener('pointerdown', function (e) {
+    if (onStage(e) === null || e.target.tagName !== 'IMG' || e.button !== 0) return;
+    drag = { x: e.clientX - photoView.x, y: e.clientY - photoView.y };
+    e.target.setPointerCapture(e.pointerId);
+  });
+  document.addEventListener('pointermove', function (e) {
+    if (drag === null) return;
+    photoView.x = e.clientX - drag.x;
+    photoView.y = e.clientY - drag.y;
+    applyPhotoView();
+  });
+  for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, () => drag = null);
+
+  document.addEventListener('dblclick', function (e) {
+    const stage = onStage(e);
+    if (stage === null) return;
+    if (photoView.scale > 1) zoomPhoto(0);
+    else zoomPhoto(2.5, ...fromMiddle(stage, e));
+  });
 }
 
 function showSettings() {

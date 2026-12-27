@@ -13,6 +13,9 @@ namespace RePlays.Utils {
         public long sessionsSize { get; set; }
         public List<Video> clips { get; set; }
         public long clipsSize { get; set; }
+        // screenshots: pictures, so without metadata, and their thumbnail may be the file itself
+        public List<Video> photos { get; set; }
+        public long photosSize { get; set; }
         public List<Video> corrupted { get; set; }
     }
 

@@ -15,7 +15,7 @@
 @{
 	VideoList videoList = GetAllVideos(game, sortBy, true, isRePlaysWebView);
 
-	// Sessions and clips are the same page twice over, each with its own list of videos
+	// Sessions, clips and photos are the same page three times over, each with its own list
 	RenderFragment Page(string type, List<Video> videos, long size) =>
 		@<text>
 		@* its filters are not in the page but in the bar across the top (see #top-bar in App.razor) *@
@@ -55,7 +55,12 @@
 					@* a tick changes how many are selected, which the count in the header shows *@
 					<div id="@(type)List" onchange="selectVideos('@type');" class="gap-3 sm:gap-8 grid grid-flow-row grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
 						@foreach (var video in videos) {
-							<VideoCard video="@video" isClip="@(type == "clips")" />
+							if (type == "photos") {
+								<PhotoCard photo="@video" />
+							}
+							else {
+								<VideoCard video="@video" isClip="@(type == "clips")" />
+							}
 						}
 					</div>
 				</main>
@@ -66,3 +71,4 @@
 
 @Page("sessions", videoList.sessions, videoList.sessionsSize)
 @Page("clips", videoList.clips, videoList.clipsSize)
+@Page("photos", videoList.photos, videoList.photosSize)

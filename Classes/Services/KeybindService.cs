@@ -35,6 +35,7 @@ namespace RePlays.Services {
             //Create keybinds
             keybinds.Add(new BookmarkKeybind());
             keybinds.Add(new RecordingKeybind());
+            keybinds.Add(new ScreenshotKeybind());
 
             //Create hook
             UioHookProvider.Instance.KeyTypedEnabled = false;
@@ -87,6 +88,9 @@ namespace RePlays.Services {
                     Logger.WriteLine($"KeysDown: [{string.Join(",", pressedKeys)}]");
                     return;
                 }
+                // Print Screen takes a screenshot as well as the keybind for it: fixed, so not
+                // one of the keybinds in the settings
+                if (keyCode == "PrintScreen") Task.Run(ScreenshotService.Capture);
                 foreach (Keybind h in keybinds) {
                     // Only a key of the keybind sets it off: any other key pressed while its
                     // keys are down (or are thought to be, after a missed release) does not.
