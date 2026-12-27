@@ -110,11 +110,28 @@ namespace RePlays.Services {
             }
         }
 
-        static string NewPath(string folder) {
+        /// <summary>Takes in a picture made elsewhere, as a game's: a copy, the file itself is left.</summary>
+        public static async Task<string> Import(string file, string game) {
+            string path;
+            // one at a time: two taken in the same second would be given the same name
+            lock (Extensions) {
+                path = NewPath(Path.Join(GetPlaysFolder(), MakeValidFolderNameSimple(game)), Path.GetExtension(file).ToLowerInvariant());
+                File.Copy(file, path);
+            }
+            // the page of photos shows the picture itself where it has no small one
+            await Encode(["-i", path], path, thumbnailOnly: true);
+            if (RecordingService.IsRecording && !RecordingService.IsStopping) {
+                BookmarkService.AddTimed(new Bookmark { type = Bookmark.BookmarkType.Event, time = RecordingService.GetTotalRecordingTimeInSecondsWithDecimals(), title = "Screenshot" });
+            }
+            Saved(path);
+            return path;
+        }
+
+        static string NewPath(string folder, string extension = ".png") {
             Directory.CreateDirectory(Path.Join(folder, ".thumbs"));
             string name = DateTime.Now.ToString("yyyy_MM_dd_HH_mm_ss");
-            string path = Path.Join(folder, name + Suffix + ".png");
-            for (int n = 2; File.Exists(path); n++) path = Path.Join(folder, $"{name}_{n}{Suffix}.png");
+            string path = Path.Join(folder, name + Suffix + extension);
+            for (int n = 2; File.Exists(path); n++) path = Path.Join(folder, $"{name}_{n}{Suffix}{extension}");
             return path;
         }
 
@@ -123,7 +140,7 @@ namespace RePlays.Services {
         }
 
         // one frame of the input, written twice: as it is, and small for the page of photos
-        static async Task<bool> Encode(string[] input, string path, byte[] stdin = null, string colours = "") {
+        static async Task<bool> Encode(string[] input, string path, byte[] stdin = null, string colours = "", bool thumbnailOnly = false) {
             var ffmpeg = new ProcessStartInfo {
                 FileName = Path.Join(GetFFmpegFolder(), "ffmpeg"),
                 UseShellExecute = false,
@@ -131,9 +148,9 @@ namespace RePlays.Services {
                 RedirectStandardInput = stdin != null,
                 RedirectStandardError = true,
             };
-            List<string> arguments = ["-v", "error", "-y", .. input,
-                "-frames:v", "1", "-update", "1", "-vf", "scale=iw:ih" + colours, "-pix_fmt", "rgb24", path,
-                "-frames:v", "1", "-update", "1", "-vf", "scale=640:-2" + colours, ThumbnailPath(path)];
+            List<string> arguments = ["-v", "error", "-y", .. input];
+            if (!thumbnailOnly) arguments.AddRange(["-frames:v", "1", "-update", "1", "-vf", "scale=iw:ih" + colours, "-pix_fmt", "rgb24", path]);
+            arguments.AddRange(["-frames:v", "1", "-update", "1", "-vf", "scale=640:-2" + colours, ThumbnailPath(path)]);
             foreach (var argument in arguments) ffmpeg.ArgumentList.Add(argument);
 
             using var process = Process.Start(ffmpeg);

@@ -491,7 +491,8 @@ namespace RePlays.Classes.Utils {
 
                         // What the screenshot keybind does
                         routes.MapPost("screenshot", async context => {
-                            await ScreenshotService.Capture();
+                            // told apart by what asks without a page of RePlays's to see the result in
+                            if (await ScreenshotService.Capture() == null) context.Response.StatusCode = StatusCodes.Status409Conflict;
                             await Respond(context);
                         });
 

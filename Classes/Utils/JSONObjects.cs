@@ -352,6 +352,8 @@ namespace RePlays.Utils {
         public int manageTimeLimit { get { return _manageTimeLimit; } set { _manageTimeLimit = value; } }
         public bool deleteToRecycleBin { get; set; } = false;
         public bool cleanupToRecycleBin { get; set; } = false;
+        // screenshots Steam takes are copied next to the game's videos
+        public bool importSteamScreenshots { get; set; } = true;
     }
 
     public class UploadSettings {

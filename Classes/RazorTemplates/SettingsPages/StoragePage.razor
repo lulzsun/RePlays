@@ -55,4 +55,8 @@
 	@Limit("manageTimeLimit", "settings.storage.timeLimit", "settings.storage.timeLimit.hint", "settings.storage.unit.days", settings.manageTimeLimit)
 	<Toggle name="storageSettings[deleteToRecycleBin]" label="settings.storage.recycleBin" hint="settings.storage.recycleBin.hint" value="@settings.deleteToRecycleBin" />
 	<Toggle name="storageSettings[cleanupToRecycleBin]" label="settings.storage.cleanupRecycleBin" hint="settings.storage.cleanupRecycleBin.hint" value="@settings.cleanupToRecycleBin" />
+
+	@* Photos *@
+	<h2 class="label-text font-bold pt-4 pb-1" hx-t="settings.storage.photos" hx-ext="i18n" />
+	<Toggle name="storageSettings[importSteamScreenshots]" label="settings.storage.steamScreenshots" hint="settings.storage.steamScreenshots.hint" value="@settings.importSteamScreenshots" />
 </div>

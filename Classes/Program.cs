@@ -104,6 +104,7 @@ namespace RePlays {
             SettingsService.SaveSettings();
             StorageService.ManageStorage();
             KeybindService.Start();
+            SteamScreenshotService.Start();
             PurgeTempVideos();
             System.Threading.Tasks.Task.Run(PurgeOrphanedThumbs);
             Updater.RemoveSquirrelLeftovers();

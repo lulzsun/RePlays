@@ -8,9 +8,9 @@ import {
   findModuleChild,
   staticClasses,
 } from "@decky/ui";
-import { addEventListener, callable, definePlugin, executeInTab, removeEventListener, routerHook, toaster, useQuickAccessVisible } from "@decky/api";
+import { addEventListener, callable, definePlugin, executeInTab, fetchNoCors, removeEventListener, routerHook, toaster, useQuickAccessVisible } from "@decky/api";
 import { useEffect, useState } from "react";
-import { FaVideo } from "react-icons/fa";
+import { FaCamera, FaVideo } from "react-icons/fa";
 import { installSteamRecorder, removeSteamRecorder } from "./steamRecorder";
 
 // Mirrors Plugin.status() in main.py.
@@ -156,6 +156,7 @@ function Content() {
   const [recording, setRecordingState] = useState<Recording | null>(null);
   const [starting, setStarting] = useState(false);
   const [switching, setSwitching] = useState(false);
+  const [shooting, setShooting] = useState(false);
 
   useEffect(() => {
     if (!visible) return;
@@ -196,6 +197,25 @@ function Content() {
     setSwitching(false);
   };
 
+  const screenshot = async () => {
+    setShooting(true);
+    if (await ensureRunning()) {
+      // this menu is on screen too, and takes a moment to slide away
+      Navigation.CloseSideMenus();
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      // the header is what RePlays tells its own interface's requests by
+      const request = { method: "POST", headers: { "HX-Request": "true" }, body: "" };
+      const saved = await fetchNoCors((status?.url ?? DEFAULT_URL) + "screenshot", request).then((r) => r.ok, () => false);
+      toaster.toast({
+        title: saved ? "Screenshot saved" : "No screenshot taken",
+        body: saved ? "RePlays" : "There is no game on screen.",
+        icon: <FaCamera />,
+        duration: 3000,
+      });
+    }
+    setShooting(false);
+  };
+
   const state =
     status === null ? "…" : !status.installed ? "Not installed" : status.running ? "Running" : starting ? "Starting…" : "Stopped";
 
@@ -229,6 +249,11 @@ function Content() {
       <PanelSectionRow>
         <ButtonItem layout="below" disabled={status === null || starting || switching} onClick={toggle}>
           {recording?.recording ? "Stop recording" : "Start recording"}
+        </ButtonItem>
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <ButtonItem layout="below" disabled={status === null || starting || shooting} onClick={screenshot}>
+          Take screenshot
         </ButtonItem>
       </PanelSectionRow>
       <PanelSectionRow>
