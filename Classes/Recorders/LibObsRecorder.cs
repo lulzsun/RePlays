@@ -20,6 +20,8 @@ namespace RePlays.Recorders {
 
         static IntPtr windowHandle = IntPtr.Zero;
         static IntPtr output = IntPtr.Zero;
+        // one per audio track that is also written to a file of its own while recording
+        readonly List<IntPtr> audioTrackOutputs = new();
         static Rect windowSize;
 
         private static CaptureSettings captureSettings => SettingsService.Settings.captureSettings;
@@ -334,6 +336,11 @@ namespace RePlays.Recorders {
                 return false;
             }
 
+            foreach (var trackOutput in audioTrackOutputs) {
+                if (!obs_output_start(trackOutput))
+                    Logger.WriteLine($"[Warning] An audio track's file could not be started: '{obs_output_get_last_error(trackOutput)}'");
+            }
+
             Logger.WriteLine($"LibObs started recording [{session.Pid}] [{session.GameTitle}] [{recordWindow}]");
 
             IntegrationService.Start(session.GameTitle);
@@ -403,6 +410,30 @@ namespace RePlays.Recorders {
             foreach (var audioEncoder in audioEncoders) {
                 obs_output_set_audio_encoder(output, audioEncoder.Value, idx);
                 idx++;
+            }
+            if (captureSettings.audioTrackFilesWhileRecording && !captureSettings.useReplayBuffer) SetupAudioTrackOutputs(outputPath);
+        }
+
+        /// <summary>
+        ///  Has the tracks beside the combined one written to files of their own too, which is what the
+        ///  editor plays them from. Needs the ffmpeg_audio_muxer of the obs-ffmpeg patch in packaging/libobs.
+        /// </summary>
+        private void SetupAudioTrackOutputs(string outputPath) {
+            int track = 0;
+            foreach (var audioEncoder in audioEncoders) {
+                if (track++ == 0) continue;
+                string path = Functions.GetAudioTrackPath(outputPath, track - 1);
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                IntPtr settings = obs_data_create();
+                obs_data_set_string(settings, "path", path);
+                IntPtr trackOutput = obs_output_create("ffmpeg_audio_muxer", "audio_track_output_" + (track - 1), settings, IntPtr.Zero);
+                obs_data_release(settings);
+                if (trackOutput == IntPtr.Zero) {
+                    Logger.WriteLine("[Warning] This libobs cannot write audio tracks to files of their own");
+                    return;
+                }
+                obs_output_set_audio_encoder(trackOutput, audioEncoder.Value, 0);
+                audioTrackOutputs.Add(trackOutput);
             }
         }
 
@@ -897,6 +928,7 @@ namespace RePlays.Recorders {
             var session = RecordingService.GetCurrentSession();
 
             // Stop output
+            foreach (var trackOutput in audioTrackOutputs) obs_output_stop(trackOutput);
             obs_output_stop(output);
             // attempt to check if output signalled stop
             int retryAttempt = 0;
@@ -1077,6 +1109,12 @@ namespace RePlays.Recorders {
 
         private void ReleaseOutput() {
             Logger.WriteLine("Releasing Output.");
+            foreach (var trackOutput in audioTrackOutputs) {
+                // their files are closed by then, or the editor would find them cut short
+                for (int wait = 0; obs_output_active(trackOutput) && wait < 50; wait++) System.Threading.Thread.Sleep(100);
+                obs_output_release(trackOutput);
+            }
+            audioTrackOutputs.Clear();
             var reference = obs_output_get_ref(output);
             if (reference == IntPtr.Zero) {
                 output = IntPtr.Zero;

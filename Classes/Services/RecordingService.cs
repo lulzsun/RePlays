@@ -300,7 +300,11 @@ namespace RePlays.Services {
             IntegrationService.Shutdown();
             BookmarkService.SaveBookmarks(videoPath);
             // made now, so that it is there by the time the video is watched
-            _ = Task.Run(() => Functions.GetOrCreateWaveform(videoPath));
+            _ = Task.Run(() => {
+                Functions.GetOrCreateWaveform(videoPath);
+                // the files of its audio tracks too, where the recording did not write them itself
+                if (SettingsService.Settings.captureSettings.separateAudioTracks) Functions.CreateAudioTrackFiles(videoPath);
+            });
         }
 
         public static async void RestartRecording() {

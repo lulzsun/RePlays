@@ -296,6 +296,9 @@ namespace RePlays.Utils {
         // game, desktop and each microphone on audio tracks of their own, next to the combined one
         public bool separateAudioTracks { get; set; } = true;
 
+        // the files that the editor plays those tracks from: written while recording, or made once it has stopped
+        public bool audioTrackFilesWhileRecording { get; set; } = false;
+
         private bool _captureHdr = false;
         public bool captureHdr { get { return _captureHdr; } set { _captureHdr = value; } }
     }

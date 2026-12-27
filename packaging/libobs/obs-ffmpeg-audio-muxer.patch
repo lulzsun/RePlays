@@ -1,0 +1,66 @@
+diff --git a/plugins/obs-ffmpeg/obs-ffmpeg-mux.c b/plugins/obs-ffmpeg/obs-ffmpeg-mux.c
+index 8a03c045a..829d79469 100644
+--- a/plugins/obs-ffmpeg/obs-ffmpeg-mux.c
++++ b/plugins/obs-ffmpeg/obs-ffmpeg-mux.c
+@@ -265,7 +265,9 @@ static void add_muxer_params(os_process_args_t *args, struct ffmpeg_muxer *strea
+ 
+ static void build_command_line(struct ffmpeg_muxer *stream, os_process_args_t **args, const char *path)
+ {
+-	obs_encoder_t *vencoder = obs_output_get_video_encoder(stream->output);
++	obs_encoder_t *vencoder = (obs_output_get_flags(stream->output) & OBS_OUTPUT_VIDEO) != 0
++					  ? obs_output_get_video_encoder(stream->output)
++					  : NULL;
+ 	obs_encoder_t *aencoders[MAX_AUDIO_MIXES];
+ 	int num_tracks = 0;
+ 
+@@ -669,7 +671,8 @@ bool send_headers(struct ffmpeg_muxer *stream)
+ 	obs_encoder_t *aencoder;
+ 	size_t idx = 0;
+ 
+-	if (!send_video_headers(stream))
++	/* the audio only muxer has no video encoder to send headers of */
++	if ((obs_output_get_flags(stream->output) & OBS_OUTPUT_VIDEO) != 0 && !send_video_headers(stream))
+ 		return false;
+ 
+ 	do {
+@@ -873,6 +876,20 @@ struct obs_output_info ffmpeg_muxer = {
+ 	.get_properties = ffmpeg_mux_properties,
+ };
+ 
++/* ffmpeg_muxer without video: writes audio tracks to a file of their own */
++struct obs_output_info ffmpeg_audio_muxer = {
++	.id = "ffmpeg_audio_muxer",
++	.flags = OBS_OUTPUT_AUDIO | OBS_OUTPUT_ENCODED | OBS_OUTPUT_MULTI_TRACK,
++	.get_name = ffmpeg_mux_getname,
++	.create = ffmpeg_mux_create,
++	.destroy = ffmpeg_mux_destroy,
++	.start = ffmpeg_mux_start,
++	.stop = ffmpeg_mux_stop,
++	.encoded_packet = ffmpeg_mux_data,
++	.get_total_bytes = ffmpeg_mux_total_bytes,
++	.get_properties = ffmpeg_mux_properties,
++};
++
+ static int connect_time(struct ffmpeg_muxer *stream)
+ {
+ 	UNUSED_PARAMETER(stream);
+diff --git a/plugins/obs-ffmpeg/obs-ffmpeg.c b/plugins/obs-ffmpeg/obs-ffmpeg.c
+index d7880e51c..ecfc83ce4 100644
+--- a/plugins/obs-ffmpeg/obs-ffmpeg.c
++++ b/plugins/obs-ffmpeg/obs-ffmpeg.c
+@@ -25,6 +25,7 @@ MODULE_EXPORT const char *obs_module_description(void)
+ extern struct obs_source_info ffmpeg_source;
+ extern struct obs_output_info ffmpeg_output;
+ extern struct obs_output_info ffmpeg_muxer;
++extern struct obs_output_info ffmpeg_audio_muxer;
+ extern struct obs_output_info ffmpeg_mpegts_muxer;
+ extern struct obs_output_info replay_buffer;
+ extern struct obs_output_info ffmpeg_hls_muxer;
+@@ -346,6 +347,7 @@ bool obs_module_load(void)
+ 	obs_register_source(&ffmpeg_source);
+ 	obs_register_output(&ffmpeg_output);
+ 	obs_register_output(&ffmpeg_muxer);
++	obs_register_output(&ffmpeg_audio_muxer);
+ 	obs_register_output(&ffmpeg_mpegts_muxer);
+ 	obs_register_output(&ffmpeg_hls_muxer);
+ 	obs_register_output(&replay_buffer);

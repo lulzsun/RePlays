@@ -135,6 +135,7 @@
 	@* Audio *@
 	<h2 class="label-text font-bold pt-4 pb-1" hx-t="settings.capture.audio" hx-ext="i18n" />
 	<Toggle name="captureSettings[separateAudioTracks]" label="settings.capture.audio.separateTracks" hint="settings.capture.audio.separateTracks.hint" value="@settings.separateAudioTracks" />
+	<Toggle name="captureSettings[audioTrackFilesWhileRecording]" label="settings.capture.audio.trackFilesWhileRecording" hint="settings.capture.audio.trackFilesWhileRecording.hint" value="@settings.audioTrackFilesWhileRecording" />
 	<Toggle name="captureSettings[captureGameAudio]" label="settings.capture.audio.gameOnly" hint="settings.capture.audio.gameOnly.hint" value="@settings.captureGameAudio" />
 	@if (!settings.captureGameAudio) {
 		<div class="ml-8">

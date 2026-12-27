@@ -682,43 +682,95 @@ namespace RePlays.Utils {
         /// <summary>
         ///  One audio track of a video as a file of its own, which is what the editor plays in place
         ///  of the video's sound while tracks have their levels changed. Kept in the temp folder for a day.
+        ///  Taking a track out means reading the whole video, which takes minutes for a long one, so
+        ///  the first track that is asked for brings the others along.
         /// </summary>
+        /// <summary> Where an audio track of a video is kept as a file of its own, beside its thumbnail. </summary>
+        public static string GetAudioTrackPath(string videoPath, int track) {
+            return Path.Combine(Path.GetDirectoryName(videoPath), ".thumbs", $"{Path.GetFileNameWithoutExtension(videoPath)}.track{track}.m4a");
+        }
+
         public static string GetOrCreateAudioTrack(string videoPath, int track) {
+            string folder, name, audioPath;
+            try {
+                var video = new FileInfo(videoPath);
+                if (!video.Exists || IsBeingRecorded(videoPath)) return null;
+                // made with the recording
+                if (File.Exists(GetAudioTrackPath(videoPath, track))) return GetAudioTrackPath(videoPath, track);
+                folder = Path.Join(GetTempFolder(), "audio");
+                Directory.CreateDirectory(folder);
+                // named by what it was taken from, so a video that changed gets new ones
+                var source = Encoding.UTF8.GetBytes($"{video.FullName}|{video.Length}|{video.LastWriteTimeUtc.Ticks}");
+                name = Convert.ToHexString(SHA1.HashData(source))[..16];
+                audioPath = Path.Join(folder, $"{name}-{track}.m4a");
+                // one that is there does not wait for another video's to be taken out
+                if (File.Exists(audioPath)) return audioPath;
+            }
+            catch (Exception ex) {
+                Logger.WriteLine($"Failed to look for audio track {track} of {videoPath}, details: {ex.Message}");
+                return null;
+            }
+            // one video at a time, as each is read from start to end
             lock (_audioTrackLock) {
                 try {
-                    var video = new FileInfo(videoPath);
-                    if (!video.Exists || IsBeingRecorded(videoPath)) return null;
-                    string folder = Path.Join(GetTempFolder(), "audio");
-                    Directory.CreateDirectory(folder);
-                    // named by what it was taken from, so a video that changed gets new ones
-                    var source = Encoding.UTF8.GetBytes($"{video.FullName}|{video.Length}|{video.LastWriteTimeUtc.Ticks}");
-                    string audioPath = Path.Join(folder, $"{Convert.ToHexString(SHA1.HashData(source))[..16]}-{track}.m4a");
-                    if (File.Exists(audioPath)) {
-                        File.SetLastWriteTimeUtc(audioPath, DateTime.UtcNow);
-                        return audioPath;
-                    }
-                    foreach (var old in new DirectoryInfo(folder).GetFiles("*.m4a")) {
-                        if (DateTime.UtcNow - old.LastWriteTimeUtc > TimeSpan.FromDays(1)) old.Delete();
+                    if (File.Exists(audioPath)) return audioPath;
+                    foreach (var old in new DirectoryInfo(folder).GetFiles("*.m4a*")) {
+                        try {
+                            if (DateTime.UtcNow - old.LastWriteTimeUtc > TimeSpan.FromDays(1)) old.Delete();
+                        }
+                        catch (IOException) {
+                            // still playing somewhere, so it goes the next time
+                        }
                     }
 
-                    string partPath = audioPath + ".part";
-                    using var process = Process.Start(new ProcessStartInfo {
-                        CreateNoWindow = true,
-                        UseShellExecute = false,
-                        FileName = Path.Join(GetFFmpegFolder(), "ffmpeg"),
-                        Arguments = $"-v error -nostdin -y -i \"{videoPath}\" -map 0:a:{track} -c copy -movflags +faststart -f mp4 \"{partPath}\"",
-                    });
-                    process.WaitForExit();
-                    if (process.ExitCode != 0) {
-                        File.Delete(partPath);
-                        return null;
-                    }
-                    File.Move(partPath, audioPath, true);
-                    return audioPath;
+                    // the one asked for and the rest of those that the editor plays (all but the mix)
+                    var missing = Enumerable.Range(1, Math.Max(GetAudioTracks(videoPath).Count - 1, 0)).Append(track).Distinct()
+                        .Select(each => (track: each, path: Path.Join(folder, $"{name}-{each}.m4a")))
+                        .Where(each => !File.Exists(each.path)).ToList();
+                    TakeOutAudioTracks(videoPath, missing);
+                    return File.Exists(audioPath) ? audioPath : null;
                 }
                 catch (Exception ex) {
                     Logger.WriteLine($"Failed to take audio track {track} out of {videoPath}, details: {ex.Message}");
                     return null;
+                }
+            }
+        }
+
+        /// <summary> Copies audio tracks of a video to files of their own, in one read of the video. </summary>
+        static void TakeOutAudioTracks(string videoPath, List<(int track, string path)> tracks) {
+            if (tracks.Count == 0) return;
+            using var process = Process.Start(new ProcessStartInfo {
+                CreateNoWindow = true,
+                UseShellExecute = false,
+                FileName = Path.Join(GetFFmpegFolder(), "ffmpeg"),
+                Arguments = $"-v error -nostdin -y -i \"{videoPath}\" " +
+                    string.Join(' ', tracks.Select(each => $"-map 0:a:{each.track} -c copy -movflags +faststart -f mp4 \"{each.path}.part\"")),
+            });
+            process.WaitForExit();
+            foreach (var each in tracks) {
+                if (process.ExitCode == 0) File.Move(each.path + ".part", each.path, true);
+                else File.Delete(each.path + ".part");
+            }
+        }
+
+        /// <summary>
+        ///  Makes the files that the editor plays the audio tracks of a recording from, and keeps them
+        ///  beside its thumbnail. For a recording that did not write them itself.
+        /// </summary>
+        public static void CreateAudioTrackFiles(string videoPath) {
+            lock (_audioTrackLock) {
+                try {
+                    if (!File.Exists(videoPath)) return;
+                    var missing = Enumerable.Range(1, Math.Max(GetAudioTracks(videoPath).Count - 1, 0))
+                        .Select(track => (track, path: GetAudioTrackPath(videoPath, track)))
+                        .Where(each => !File.Exists(each.path)).ToList();
+                    if (missing.Count == 0) return;
+                    Directory.CreateDirectory(Path.GetDirectoryName(missing[0].path));
+                    TakeOutAudioTracks(videoPath, missing);
+                }
+                catch (Exception ex) {
+                    Logger.WriteLine($"Failed to make the audio track files of {videoPath}, details: {ex.Message}");
                 }
             }
         }
@@ -844,7 +896,7 @@ namespace RePlays.Utils {
         // automatic is set by storage cleanup, which has its own recycle bin setting
         public static void DeleteVideo(string filePath, bool automatic = false) {
             var metaPath = Path.Join(Path.GetDirectoryName(filePath), ".thumbs/");
-            string[] metaFileExtensions = new string[] { ".png", ".jpg", ".webp", ".metadata", ".waveform", ".waveform?" };
+            string[] metaFileExtensions = new string[] { ".png", ".jpg", ".webp", ".metadata", ".waveform", ".waveform?", ".track?.m4a" };
             // a picture that was put in the folder by hand has no .thumbs beside it
             IEnumerable<string> metaFilesToDelete = !Directory.Exists(metaPath) ? [] :
                 metaFileExtensions.SelectMany(ext => Directory.GetFiles(metaPath, Path.GetFileNameWithoutExtension(filePath) + ext)).ToList();
@@ -1049,10 +1101,10 @@ namespace RePlays.Utils {
             }
         }
 
-        // deletes thumbnails, metadata and waveforms in .thumbs folders whose video no longer exists
+        // deletes thumbnails, metadata, waveforms and audio tracks in .thumbs folders whose video no longer exists
         public static void PurgeOrphanedThumbs() {
             try {
-                string[] thumbsExtensions = [".jpg", ".webp", ".png", ".metadata", ".waveform", ".waveform1", ".waveform2", ".waveform3", ".waveform4", ".waveform5"];
+                string[] thumbsExtensions = [".jpg", ".webp", ".png", ".metadata", ".waveform", ".waveform1", ".waveform2", ".waveform3", ".waveform4", ".waveform5", ".m4a"];
                 HashSet<string> videos = new(pathComparer);
                 List<FileInfo> thumbsFiles = [];
                 foreach (FileInfo file in new DirectoryInfo(GetPlaysFolder()).EnumerateFiles("*.*", SearchOption.AllDirectories)) {
@@ -1064,7 +1116,10 @@ namespace RePlays.Utils {
                 HashSet<string> purgedFolders = new(pathComparer);
                 foreach (FileInfo file in thumbsFiles) {
                     string gameFolder = Path.GetDirectoryName(file.DirectoryName);
-                    if (videos.Contains(Path.Combine(gameFolder, Path.GetFileNameWithoutExtension(file.Name)))) continue;
+                    // an audio track is named video.track1.m4a
+                    string video = Path.GetFileNameWithoutExtension(file.Name);
+                    if (file.Extension == ".m4a") video = Path.GetFileNameWithoutExtension(video);
+                    if (videos.Contains(Path.Combine(gameFolder, video))) continue;
                     // a recent file may belong to a video that is still being written
                     if (DateTime.UtcNow - file.LastWriteTimeUtc < TimeSpan.FromHours(1)) continue;
                     try {
