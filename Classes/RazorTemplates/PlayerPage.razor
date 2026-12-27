@@ -253,7 +253,9 @@
                 @* shows and hides the audio tracks, for a video that has them apart *@
                 <button id="audioTracksButtonElement" class="btn btn-sm join-item rounded-none focusable hidden group-has-[.audio-track]:inline-flex aria-pressed:text-[oklch(var(--p))]"
                         aria-pressed="false" onclick="toggleAudioTracks();" hx-t-title="player.audio.tracks" hx-ext="i18n">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+                    @* spins while the tracks are made ready to play apart, the video keeping its own sound until then *@
+                    <span class="loading loading-spinner w-4 hidden group-data-[audio-loading]:inline-block"></span>
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="group-data-[audio-loading]:hidden" viewBox="0 0 16 16">
                         <path d="M8.5 2a.5.5 0 0 1 .5.5v11a.5.5 0 0 1-1 0v-11a.5.5 0 0 1 .5-.5zm-2 2a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-1 0v-7a.5.5 0 0 1 .5-.5zm4 0a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-1 0v-7a.5.5 0 0 1 .5-.5zm-6 1.5A.5.5 0 0 1 5 6v4a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm8 0a.5.5 0 0 1 .5.5v4a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm-10 1A.5.5 0 0 1 3 7v2a.5.5 0 0 1-1 0V7a.5.5 0 0 1 .5-.5zm12 0a.5.5 0 0 1 .5.5v2a.5.5 0 0 1-1 0V7a.5.5 0 0 1 .5-.5z" />
                     </svg>
                 </button>
@@ -409,7 +411,7 @@ else {
                 var device = System.Text.RegularExpressions.Regex.Match(title ?? "", @"^\((input|output|application)\) (.*)$");
                 var kind = title is "game" or "desktop" ? title : device.Success ? device.Groups[1].Value : null;
                 var name = device.Success ? device.Groups[2].Value : kind == null ? title ?? $"#{track}" : null;
-                <div class="audio-track relative h-9 mt-0.5 bg-base-content/10" data-track="@track">
+                <div class="audio-track group/lane relative h-9 mt-0.5 bg-base-content/10" data-track="@track">
                     <div class="absolute inset-0 pointer-events-none text-base-content/50">
                         <div hx-get="/videos/waveform" hx-vals="@JsonSerializer.Serialize(new { video, track })" hx-trigger="intersect once" hx-swap="outerHTML" />
                     </div>
@@ -425,6 +427,8 @@ else {
                             }
                             @name
                         </span>
+                        @* spins while the track is not ready to play apart from the others (see startAudioMix) *@
+                        <span class="loading loading-spinner w-3 mr-1 hidden group-data-[loading]/lane:inline-block"></span>
                     </div>
                 </div>
             }

@@ -333,6 +333,8 @@ const showContextMenu = function (target, x, y) {
 // A video plays the mix of its audio tracks, which is of no use for hearing a section: while
 // there are any, the video is muted and its tracks play beside it, each at the level that its
 // sections give it. They follow the video on every frame, as nothing else keeps them together.
+// The server has to take the tracks out of the video first, which takes minutes for a long one:
+// until all of them can play, the video keeps its own sound and the player says that it is loading.
 const startAudioMix = function () {
   if (audioMix !== null) return;
   const context = new AudioContext();
@@ -346,12 +348,20 @@ const startAudioMix = function () {
     element.onerror = () => { if (audioMix === mix) stopAudioMix(); };
     const gain = context.createGain();
     context.createMediaElementSource(element).connect(gain).connect(context.destination);
-    mix.tracks.push({ track, element, gain });
+    mix.tracks.push({ track, element, gain, lane });
   }
-  videoElement.muted = true;
+  playerElement.dataset.audioLoading = '';
 
   const follow = function () {
     if (audioMix !== mix) return;
+    if (!mix.ready) {
+      // each lane says whether its own track is still to come
+      for (const { element, lane } of mix.tracks) lane.toggleAttribute('data-loading', element.readyState < 2);
+      if (!mix.tracks.every(({ element }) => element.readyState >= 2)) return requestAnimationFrame(follow);
+      mix.ready = true;
+      videoElement.muted = true;
+      delete playerElement.dataset.audioLoading;
+    }
     const time = videoElement.currentTime, duration = videoElement.duration || 0;
     const playing = !videoElement.paused && !videoElement.seeking && videoElement.readyState > 2;
     const sections = getAudioSections();
@@ -372,7 +382,8 @@ const startAudioMix = function () {
 
 const stopAudioMix = function () {
   if (audioMix === null) return;
-  for (const { element } of audioMix.tracks) {
+  for (const { element, lane } of audioMix.tracks) {
+    lane.removeAttribute('data-loading');
     element.pause();
     element.removeAttribute('src');
     element.load();
@@ -380,6 +391,7 @@ const stopAudioMix = function () {
   audioMix.context.close();
   audioMix = null;
   videoElement.muted = false;
+  delete playerElement.dataset.audioLoading;
 }
 
 // The kinds of bookmark that the timeline leaves out, which is the assists until told otherwise.
