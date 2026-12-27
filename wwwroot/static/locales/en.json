@@ -177,7 +177,7 @@
       "cleanupRecycleBin.hint": "Videos removed by automatic storage cleanup are moved to the recycle bin.\nRecycled videos still take up disk space until the recycle bin is emptied.",
       "photos": "Photos",
       "steamScreenshots": "Import Steam screenshots",
-      "steamScreenshots.hint": "Screenshots taken with Steam (F12, or Steam + R1 on a handheld) while RePlays is running are copied to the game's folder and show up in Photos. Steam keeps its own.",
+      "steamScreenshots.hint": "Screenshots taken with Steam while RePlays is running are copied to Photos.",
       "unit.gigabytes": "GB",
       "unit.days": "Days",
       "noLimit": "No limit"
