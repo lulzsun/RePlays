@@ -955,45 +955,7 @@ namespace RePlays.Recorders {
         /// </summary>
         public override async Task<(byte[] pixels, int width, int height)?> GrabFrame() {
             if (output == IntPtr.Zero) return null;
-            IntPtr video = obs_get_video();
-            // NV12 halves the chroma both ways, which takes even sizes
-            int width = (int)video_output_get_width(video) & ~1, height = (int)video_output_get_height(video) & ~1;
-            if (width <= 0 || height <= 0) return null;
-
-            var grabbed = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
-            int taken = 0;
-            // called on libobs's video thread, for every frame until it is removed
-            raw_video_callback_t callback = (param, frame) => {
-                if (System.Threading.Interlocked.Exchange(ref taken, 1) != 0) return;
-                try {
-                    // struct video_data: eight plane pointers, then their eight line sizes
-                    var pixels = new byte[width * height * 3 / 2];
-                    int offset = 0;
-                    for (int plane = 0; plane < 2; plane++) {
-                        IntPtr data = Marshal.ReadIntPtr(frame, plane * IntPtr.Size);
-                        int lineSize = Marshal.ReadInt32(frame, 8 * IntPtr.Size + plane * sizeof(uint));
-                        for (int row = 0; row < (plane == 0 ? height : height / 2); row++, offset += width) {
-                            Marshal.Copy(data + row * lineSize, pixels, offset, width);
-                        }
-                    }
-                    grabbed.TrySetResult(pixels);
-                }
-                catch (Exception e) {
-                    grabbed.TrySetException(e);
-                }
-            };
-            // The format libobs composes in, so that it has nothing to convert: a conversion is
-            // done for every frame, on the thread the recording's frames go through.
-            var conversion = new video_scale_info { format = video_format.VIDEO_FORMAT_NV12 };
-            obs_add_raw_video_callback(ref conversion, callback, IntPtr.Zero);
-            try {
-                if (await Task.WhenAny(grabbed.Task, Task.Delay(2000)) != grabbed.Task) return null;
-                return (await grabbed.Task, width, height);
-            }
-            finally {
-                obs_remove_raw_video_callback(callback, IntPtr.Zero);
-                GC.KeepAlive(callback);
-            }
+            return await LibObsSnapshot.GrabFrame();
         }
 
         public static void ResetAudio() {

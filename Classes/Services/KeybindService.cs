@@ -90,7 +90,7 @@ namespace RePlays.Services {
                 }
                 // Print Screen takes a screenshot as well as the keybind for it: fixed, so not
                 // one of the keybinds in the settings
-                if (keyCode == "PrintScreen") Task.Run(ScreenshotService.Capture);
+                if (keyCode == "PrintScreen") Task.Run(() => ScreenshotService.Capture(inFront: true));
                 foreach (Keybind h in keybinds) {
                     // Only a key of the keybind sets it off: any other key pressed while its
                     // keys are down (or are thought to be, after a missed release) does not.

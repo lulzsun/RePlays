@@ -8,7 +8,7 @@ namespace RePlays.Classes.Services.Keybinds {
             SetKeybind();
         }
         public override void Action() {
-            _ = ScreenshotService.Capture();
+            _ = ScreenshotService.Capture(inFront: true);
         }
     }
 }

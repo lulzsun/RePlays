@@ -1,3 +1,4 @@
+using RePlays.Recorders;
 using RePlays.Utils;
 using System;
 using System.Collections.Generic;
@@ -11,7 +12,7 @@ using static RePlays.Utils.Functions;
 namespace RePlays.Services {
     /// <summary>
     /// Saves pictures next to a game's videos, as "(time)-scr.png" with a small copy in .thumbs:
-    /// of the game while it is recorded, or of a moment in a video.
+    /// of the game on screen, recorded or not, or of a moment in a video.
     /// </summary>
     public static class ScreenshotService {
         public const string Suffix = "-scr";
@@ -19,31 +20,39 @@ namespace RePlays.Services {
 
         static int capturing;
 
-        /// <summary>Takes a picture of the game being recorded. Gives its path, or null.</summary>
-        public static async Task<string> Capture() {
-            if (!RecordingService.IsRecording || RecordingService.IsStopping) {
-                Logger.WriteLine("Cannot take a screenshot, no recording in progress");
-                return null;
-            }
+        /// <summary>
+        /// Takes a picture of the game being recorded, or of the one on screen when none is.
+        /// A key asks for the game to be in front: it is pressed in other programs too.
+        /// Gives its path, or null.
+        /// </summary>
+        public static async Task<string> Capture(bool inFront = false) {
             // a held key, or both keybinds on the same key
             if (Interlocked.Exchange(ref capturing, 1) != 0) return null;
             try {
+                bool recording = RecordingService.IsRecording && !RecordingService.IsStopping;
                 var session = RecordingService.GetCurrentSession();
-                double time = RecordingService.GetTotalRecordingTimeInSecondsWithDecimals();
-                var frame = await RecordingService.SessionRecorder.GrabFrame();
+                double time = recording ? RecordingService.GetTotalRecordingTimeInSecondsWithDecimals() : 0;
+                var game = recording ? (window: session.WindowHandle, title: session.GameTitle) : GameOnScreen(inFront);
+                if (game == null) {
+                    Logger.WriteLine("Cannot take a screenshot, no game is on screen");
+                    return null;
+                }
+                var frame = recording ? await RecordingService.SessionRecorder.GrabFrame() : null;
+                // nothing is recorded, or by Steam's recorder, which hands out no frames
+                frame ??= await LibObsSnapshot.Capture(game.Value.window);
                 if (frame == null) {
-                    Logger.WriteLine("Cannot take a screenshot, the recorder gave no frame");
+                    Logger.WriteLine("Cannot take a screenshot, there was no picture of the game to take");
                     return null;
                 }
                 var (pixels, width, height) = frame.Value;
                 // now, with the frame taken: writing the picture takes a moment longer
                 PlaySound(GetResourcesFolder() + "screenshot.wav");
-                string path = NewPath(Path.Join(GetPlaysFolder(), MakeValidFolderNameSimple(session.GameTitle)));
+                string path = NewPath(Path.Join(GetPlaysFolder(), MakeValidFolderNameSimple(game.Value.title)));
                 string[] input = ["-f", "rawvideo", "-pix_fmt", "nv12", "-s", $"{width}x{height}", "-i", "-"];
                 // a raw frame does not say what its colours are: the recorder's, see ResetVideo
                 if (!await Encode(input, path, pixels, ":in_color_matrix=bt709:in_range=tv")) return null;
 
-                BookmarkService.AddTimed(new Bookmark { type = Bookmark.BookmarkType.Event, time = time, title = "Screenshot" });
+                if (recording) BookmarkService.AddTimed(new Bookmark { type = Bookmark.BookmarkType.Event, time = time, title = "Screenshot" });
                 Saved(path);
                 return path;
             }
@@ -54,6 +63,35 @@ namespace RePlays.Services {
             finally {
                 capturing = 0;
             }
+        }
+
+        // The game in front, when it is one: the one detection has ready to record, or one it
+        // knows. Unless it has to be in front, the one that is ready will do wherever it is.
+        static (nint window, string title)? GameOnScreen(bool inFront) {
+            var session = RecordingService.GetCurrentSession();
+#if WINDOWS
+            if (WindowService.GetForegroundWindow(out int pid, out nint window) && window != 0) {
+                if (window == session.WindowHandle || (pid != 0 && pid == session.Pid)) return (window, session.GameTitle);
+                WindowService.GetExecutablePathFromProcessId(pid, out string exe);
+                if (!string.IsNullOrEmpty(exe) && !DetectionService.IsMatchedNonGame(exe)) {
+                    var known = DetectionService.IsMatchedGame(exe);
+                    if (known.isGame) return (window, known.gameTitle == "Game Unknown" ? Path.GetFileNameWithoutExtension(exe) : known.gameTitle);
+                }
+            }
+            // a window that has gone belongs to no process
+            bool open = session.WindowHandle != 0 && WindowService.GetWindowThreadProcessId(session.WindowHandle, out _) != 0;
+#else
+            var window = LinuxService.GetActive();
+            if (window != null) {
+                if (window.Handle == session.WindowHandle) return (window.Handle, session.GameTitle);
+                if (window.SteamAppId != 0) {
+                    string title = LinuxService.GetSteamAppName(window.SteamAppId);
+                    return (window.Handle, string.IsNullOrWhiteSpace(title) ? window.Title.Trim() : title);
+                }
+            }
+            bool open = session.Exe != DetectionService.DesktopSession && LinuxService.Get(session.WindowHandle) != null;
+#endif
+            return !inFront && open ? (session.WindowHandle, session.GameTitle) : null;
         }
 
         /// <summary>Saves the frame of a video at a time in it, next to the video.</summary>

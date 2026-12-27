@@ -18,6 +18,10 @@ namespace RePlays.Services {
         static BaseRecorder sessionRecorder;
         public static BaseRecorder SessionRecorder => sessionRecorder ?? ActiveRecorder;
 
+        /// <summary>Whether libobs is there and records nothing, nor is about to: free for a screenshot.</summary>
+        public static bool LibObsIdle => ActiveRecorder is LibObsRecorder { Connected: true }
+            && !IsPreRecording && !IsRestarting && (!IsRecording || sessionRecorder != ActiveRecorder);
+
         /// <summary>Whether the settings have Steam's recorder to offer.</summary>
         public static bool SteamRecorderOffered =>
 #if WINDOWS
@@ -194,6 +198,8 @@ namespace RePlays.Services {
                 Logger.WriteLine("Steam did not start recording, recording with libobs instead");
             }
 #endif
+            // a screenshot may have libobs for a moment
+            await LibObsSnapshot.Finish();
             return await ActiveRecorder.StartRecording();
         }
 
