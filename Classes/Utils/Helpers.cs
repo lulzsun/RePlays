@@ -702,10 +702,20 @@ namespace RePlays.Utils {
             }
         }
 
-        public static void DeleteVideo(string filePath) {
+        // automatic is set by storage cleanup, which has its own recycle bin setting
+        public static void DeleteVideo(string filePath, bool automatic = false) {
             var metaPath = Path.Join(Path.GetDirectoryName(filePath), ".thumbs/");
             string[] metaFileExtensions = new string[] { ".png", ".jpg", ".webp", ".metadata", ".waveform" };
             IEnumerable<string> metaFilesToDelete = metaFileExtensions.SelectMany(ext => Directory.GetFiles(metaPath, Path.GetFileNameWithoutExtension(filePath) + ext));
+
+            var storageSettings = SettingsService.Settings.storageSettings;
+            if (automatic ? storageSettings.cleanupToRecycleBin : storageSettings.deleteToRecycleBin) {
+                Logger.WriteLine($"Recycling file: {filePath}");
+                RecycleFile(filePath);
+                // the metadata goes along, so a restored video keeps its bookmarks and stats
+                foreach (string metaFile in metaFilesToDelete) RecycleFile(metaFile);
+                return;
+            }
 
             Logger.WriteLine($"Deleting file: {filePath}");
             File.Delete(filePath);
@@ -713,6 +723,22 @@ namespace RePlays.Utils {
                 Logger.WriteLine($"Deleting file: {metaFile}");
                 File.Delete(metaFile);
             }
+        }
+
+        private static void RecycleFile(string filePath) {
+#if WINDOWS
+            Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(filePath,
+                Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
+                Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+#else
+            using var process = Process.Start(new ProcessStartInfo("gio") {
+                ArgumentList = { "trash", filePath },
+                CreateNoWindow = true,
+                UseShellExecute = false
+            });
+            process.WaitForExit();
+            if (process.ExitCode != 0) throw new IOException($"Failed to move '{filePath}' to the trash");
+#endif
         }
 
         public static string CreateClip(string game, string videoPath, ClipSegment[] clipSegments, int index = 0, int progress = 0, string uuid = null) {

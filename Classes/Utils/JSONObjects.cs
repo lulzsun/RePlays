@@ -331,6 +331,8 @@ namespace RePlays.Utils {
         public int manageSpaceLimit { get { return _manageSpaceLimit; } set { _manageSpaceLimit = value; } }
         public int _manageTimeLimit = -1;
         public int manageTimeLimit { get { return _manageTimeLimit; } set { _manageTimeLimit = value; } }
+        public bool deleteToRecycleBin { get; set; } = false;
+        public bool cleanupToRecycleBin { get; set; } = false;
     }
 
     public class UploadSettings {

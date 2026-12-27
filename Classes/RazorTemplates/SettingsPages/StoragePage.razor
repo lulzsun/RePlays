@@ -53,4 +53,6 @@
 	<Toggle name="storageSettings[autoManageSpace]" label="settings.storage.autoManageSpace" hint="settings.storage.autoManageSpace.hint" value="@settings.autoManageSpace" />
 	@Limit("manageSpaceLimit", "settings.storage.spaceLimit", "settings.storage.spaceLimit.hint", "settings.storage.unit.gigabytes", settings.manageSpaceLimit)
 	@Limit("manageTimeLimit", "settings.storage.timeLimit", "settings.storage.timeLimit.hint", "settings.storage.unit.days", settings.manageTimeLimit)
+	<Toggle name="storageSettings[deleteToRecycleBin]" label="settings.storage.recycleBin" hint="settings.storage.recycleBin.hint" value="@settings.deleteToRecycleBin" />
+	<Toggle name="storageSettings[cleanupToRecycleBin]" label="settings.storage.cleanupRecycleBin" hint="settings.storage.cleanupRecycleBin.hint" value="@settings.cleanupToRecycleBin" />
 </div>

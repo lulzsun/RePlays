@@ -38,7 +38,7 @@ namespace RePlays.Services {
 
                 string filePath = Path.Join(SettingsService.Settings.storageSettings.videoSaveDir.Replace("\\", "/"), session.game, "/", session.fileName);
                 if (File.Exists(filePath)) {
-                    DeleteVideo(filePath);
+                    DeleteVideo(filePath, automatic: true);
                     Logger.WriteLine(filePath + " deleted due to being over spaceLimit");
                     bytesAlreadyDeleted += session.size;
                 }
@@ -53,7 +53,7 @@ namespace RePlays.Services {
                 if (maxAgeInDays < (DateTime.Now - session.date).TotalDays) {
                     string filePath = Path.Join(SettingsService.Settings.storageSettings.videoSaveDir.Replace("\\", "/"), session.game, "/", session.fileName);
                     if (File.Exists(filePath)) {
-                        DeleteVideo(filePath);
+                        DeleteVideo(filePath, automatic: true);
                         Logger.WriteLine(filePath + " deleted due to being over maxAge");
                     }
                 }

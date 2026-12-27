@@ -165,6 +165,10 @@
       "spaceLimit.hint": "Set a GB threshold to auto-delete old recordings, freeing up space for new ones without manual cleanup.",
       "timeLimit": "Retention Period",
       "timeLimit.hint": "Specify how many days to keep recordings before auto-deletion.",
+      "recycleBin": "Delete to Recycle Bin",
+      "recycleBin.hint": "Videos you delete are moved to the recycle bin instead of being permanently deleted.",
+      "cleanupRecycleBin": "Auto-Delete to Recycle Bin",
+      "cleanupRecycleBin.hint": "Videos removed by automatic storage cleanup are moved to the recycle bin.\nRecycled videos still take up disk space until the recycle bin is emptied.",
       "unit.gigabytes": "GB",
       "unit.days": "Days",
       "noLimit": "No limit"
