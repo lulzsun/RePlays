@@ -414,8 +414,11 @@ namespace RePlays.Classes.Utils {
                                 await Respond(context, "");
                                 return;
                             }
+                            // a lane is drawn up to its track's own loudest, as a microphone is quiet
+                            // beside a game; only up to four times though, or silence would look like sound
+                            double scale = track == 0 ? 1 : 255.0 / Math.Max((int)levels.Max(), 64);
                             var path = new StringBuilder("M0 255");
-                            for (int i = 0; i < levels.Length; i++) path.Append($"V{255 - levels[i]}H{i + 1}");
+                            for (int i = 0; i < levels.Length; i++) path.Append($"V{255 - (int)(levels[i] * scale)}H{i + 1}");
                             await Respond(context, $"<svg width=\"100%\" height=\"100%\" viewBox=\"0 0 {levels.Length} 255\" preserveAspectRatio=\"none\" fill=\"currentColor\"><path d=\"{path}V255Z\" /></svg>");
                         });
 

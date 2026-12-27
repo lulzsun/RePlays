@@ -286,13 +286,25 @@ const restoreAudioSections = function () {
 }
 
 // The level menu's slider, which is the context menu's while it is opened on a section.
-const setAudioLevel = function (level) {
-  if (contextTarget === null || !contextTarget.classList.contains('audio-section')) return;
-  contextTarget.dataset.level = level;
-  contextTarget.querySelector('span').textContent = `${level}%`;
-  document.querySelector('#audioLevelElement span:last-child').textContent = `${level}%`;
+const setAudioLevel = function (level, section = contextTarget) {
+  if (section === null || !section.classList.contains('audio-section')) return;
+  section.dataset.level = level;
+  section.querySelector('span').textContent = `${level}%`;
+  if (section === contextTarget) {
+    document.querySelector('#audioLevelElement input').value = level;
+    document.querySelector('#audioLevelElement span:last-child').textContent = `${level}%`;
+  }
   audioSectionsChanged();
 }
+
+// The wheel over a section turns its level up and down, where it zooms anywhere else in the player.
+audioLanesElement.addEventListener('wheel', e => {
+  const section = e.target.closest('.audio-section');
+  if (section === null || e.deltaY === 0) return;
+  e.preventDefault();
+  e.stopPropagation();
+  setAudioLevel(Math.min(Math.max(Number(section.dataset.level) + (e.deltaY < 0 ? 5 : -5), 0), 200), section);
+}, { passive: false });
 
 const showContextMenu = function (target, x, y) {
   contextTarget = target;

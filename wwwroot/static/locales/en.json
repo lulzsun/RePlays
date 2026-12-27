@@ -270,6 +270,8 @@
     "audio.tracks": "Audio Tracks",
     "audio.game": "Game",
     "audio.desktop": "Desktop",
+    "audio.input": "Input",
+    "audio.output": "Output",
     "audio.add": "Change the Audio Level of a Section",
     "audio.level": "Level",
     "upload": "Upload",

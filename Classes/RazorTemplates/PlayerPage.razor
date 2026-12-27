@@ -405,21 +405,27 @@ else {
         <div id="audioLanesElement" hx-swap-oob="innerHTML">
             @for (var track = 1; track < audioTracks.Count; track++) {
                 var title = audioTracks[track];
-                <div class="audio-track relative h-7 mt-0.5 bg-base-content/10" data-track="@track">
-                    <div class="absolute inset-0 pointer-events-none text-base-content/30">
+                // a device is recorded as its kind and its name: "(input) Microphone (USB Audio)"
+                var device = System.Text.RegularExpressions.Regex.Match(title ?? "", @"^\((input|output|application)\) (.*)$");
+                var kind = title is "game" or "desktop" ? title : device.Success ? device.Groups[1].Value : null;
+                var name = device.Success ? device.Groups[2].Value : kind == null ? title ?? $"#{track}" : null;
+                <div class="audio-track relative h-9 mt-0.5 bg-base-content/10" data-track="@track">
+                    <div class="absolute inset-0 pointer-events-none text-base-content/50">
                         <div hx-get="/videos/waveform" hx-vals="@JsonSerializer.Serialize(new { video, track })" hx-trigger="intersect once" hx-swap="outerHTML" />
                     </div>
-                    <button class="sticky left-0 z-20 h-full px-1.5 inline-flex items-center gap-1 text-xs bg-base-300/80 hover:bg-base-300 rounded-r"
-                            onclick="addAudioSection(@track);" hx-t-title="player.audio.add" hx-ext="i18n">
-                        <span class="font-bold">+</span>
-                        @if (title is "game" or "desktop") {
-                            <span hx-t="player.audio.@title" hx-ext="i18n" />
-                        }
-                        else {
-                            @* a device is recorded under its kind and its name *@
-                            <span>@(title == null ? $"#{track}" : System.Text.RegularExpressions.Regex.Replace(title, @"^\((input|output|application)\) ", ""))</span>
-                        }
-                    </button>
+                    @* In the lane's top left corner, small and faint so that it is not in the way, and in
+                       sight while the timeline scrolls: the button that adds a section, and what the
+                       track is, cut short where it is long (the tooltip has all of it). *@
+                    <div class="sticky left-0 z-20 w-max inline-flex items-center align-top text-[10px] leading-none bg-base-300/60 rounded-br opacity-70 hover:opacity-100">
+                        <button class="px-1 py-0.5 font-bold hover:bg-base-300" onclick="addAudioSection(@track);"
+                                hx-t-title="player.audio.add" hx-ext="i18n">+</button>
+                        <span class="pr-1 py-0.5 max-w-40 truncate" title="@name">
+                            @if (kind is "game" or "desktop" or "input" or "output") {
+                                <span class="font-semibold mr-1" hx-t="player.audio.@kind" hx-ext="i18n" />
+                            }
+                            @name
+                        </span>
+                    </div>
                 </div>
             }
         </div>
