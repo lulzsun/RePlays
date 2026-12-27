@@ -109,8 +109,7 @@ const secondsToHHMMSS = function (seconds) {
 
 const handleVideoPlaying = function () {
   const time = videoElement.currentTime, duration = videoElement.duration || 0;
-  seekBarElement.style.left = `calc(${duration ? (time / duration) * 100 : 0}% - 3px)`;
-  document.getElementById('audioSeekElement').style.left = `calc(${duration ? (time / duration) * 100 : 0}% - 1px)`;
+  placeSeekBar(`${duration ? (time / duration) * 100 : 0}%`);
   const text = `${secondsToHHMMSS(time)} / ${secondsToHHMMSS(duration)}`;
   document.getElementById('timeElement').textContent = text;
   document.getElementById('overlayTimeElement').textContent = text;
@@ -136,6 +135,12 @@ const showOverlay = function () {
   overlayTimer = setTimeout(() => { if (!videoElement.paused) delete playerElement.dataset.overlay; }, 2500);
 }
 
+// The seek bar has a thinner twin across the audio tracks, which goes wherever it does.
+const placeSeekBar = function (position) {
+  seekBarElement.style.left = `calc(${position} - 3px)`;
+  document.getElementById('audioSeekElement').style.left = `calc(${position} - 1px)`;
+}
+
 // Where the mouse is along the timeline, in pixels from its start and kept inside of it.
 const timelinePosition = function (e, offset = 0) {
   const position = e.clientX - seekWindowElement.getBoundingClientRect().left - offset;
@@ -146,7 +151,7 @@ const mouseSeek = function (e) {
   if (!videoElement.duration) return;
   const position = timelinePosition(e);
   videoElement.currentTime = (position / seekWindowElement.clientWidth) * videoElement.duration;
-  seekBarElement.style.left = `${position - 3}px`;
+  placeSeekBar(`${position}px`);
 }
 
 // Takes an entry of the speed menu or of the speed sheet, which are the same list twice.
@@ -228,7 +233,7 @@ const toggleAudioTracks = function () {
 
 // The sections of the audio tracks that play at another level than recorded. Like the clips they
 // are elements, on the lane of their track, placed and sized in percent of the video and kept in
-// localStorage; their level is in percent as well, 0 being silent.
+// localStorage; their level is in percent as well, 0 being silent and 100 as recorded.
 const getAudioSectionElements = function () {
   return [...audioLanesElement.querySelectorAll('.audio-section')];
 }
@@ -244,11 +249,11 @@ const getAudioSections = function () {
   }));
 }
 
-const addAudioSection = function (track, start, duration, level = 0) {
+const addAudioSection = function (track, start, duration, level = 100) {
   const lane = audioLanesElement.querySelector(`.audio-track[data-track="${track}"]`);
   if (lane === null) return;
   if (start === undefined) {
-    // a new section silences the ten seconds after wherever the video is
+    // a new section is the ten seconds after wherever the video is, as loud as recorded until told otherwise
     if (!videoElement.duration) return;
     duration = Math.min(10 / videoElement.duration, 1) * 100;
     start = Math.min((videoElement.currentTime / videoElement.duration) * 100, 100 - duration);
@@ -277,13 +282,18 @@ const audioSectionsChanged = function () {
   else stopAudioMix();
 }
 
-// Run by the server's answer to opening a video, once the lanes it brought are in place.
+// The lanes come with the server's answer to opening a video. Once they are in place, they get
+// the sections that the video was left with and show themselves if they were left showing.
 const restoreAudioSections = function () {
-  for (const section of JSON.parse(localStorage.getItem('audioSections') || '{}')[videoPath] || []) {
-    addAudioSection(section.track, section.start, section.duration, section.level);
-  }
+  const sections = JSON.parse(localStorage.getItem('audioSections') || '{}')[videoPath] || [];
+  getAudioSectionElements().forEach(section => section.remove());
+  for (const section of sections) addAudioSection(section.track, section.start, section.duration, section.level);
   applyAudioTracks();
 }
+
+document.body.addEventListener('htmx:oobAfterSwap', e => {
+  if (e.detail.target === audioLanesElement) restoreAudioSections();
+});
 
 // The level menu's slider, which is the context menu's while it is opened on a section.
 const setAudioLevel = function (level, section = contextTarget) {

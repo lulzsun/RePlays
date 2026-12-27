@@ -602,6 +602,13 @@ namespace RePlays.Utils {
             string thumbsDir = Path.Combine(Path.GetDirectoryName(videoPath), ".thumbs/");
             // the first audio track is the mix of all the others, which have a waveform each as well
             string waveformPath = Path.Combine(thumbsDir, Path.GetFileNameWithoutExtension(videoPath) + ".waveform" + (track > 0 ? track : ""));
+            // one that was made before does not wait for the ones being made
+            try {
+                if (File.Exists(waveformPath)) return File.ReadAllBytes(waveformPath);
+            }
+            catch (IOException) {
+                // being written right now, which the lock below waits for
+            }
             // one at a time, as each has the disk seeking through a whole video
             lock (_waveformLock) {
                 try {
