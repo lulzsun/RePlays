@@ -18,9 +18,9 @@ inputs:
 runs:
   using: composite
   steps:
-    # a build is identified by the obs version and the git blob id of the build
-    # script, so every change to the script produces a new build and an unchanged
-    # script reuses the published one. the folder is the one RePlays.csproj expects
+    # a build is identified by the obs version and the git ids of the build script
+    # and its patches, so every change to those produces a new build and unchanged
+    # ones reuse the published one. the folder is the one RePlays.csproj expects
     # (OBSBuildPath)
     - name: Work out which libobs build the script produces
       id: key
@@ -31,7 +31,8 @@ runs:
           echo "::error::Could not read OBS_STUDIO_VERSION from build-libobs.cmd"
           exit 1
         fi
-        script=$(git rev-parse --short=12 HEAD:build-libobs.cmd)
+        # the patches the script applies to obs are part of what it builds
+        script=$(git rev-parse HEAD:build-libobs.cmd HEAD:packaging/libobs | git hash-object --stdin | cut -c1-12)
         echo "asset=libobs-$version-$script-windows-x64.zip" >> $GITHUB_OUTPUT
         echo "srcdir=obs-studio-build/obs-studio-$version" >> $GITHUB_OUTPUT
         echo "rundir=obs-studio-build/obs-studio-$version/build/rundir/Release/bin/64bit" >> $GITHUB_OUTPUT

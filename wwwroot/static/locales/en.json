@@ -83,6 +83,8 @@
       "video.format.hint.title": "is not a safe recording format",
       "video.format.hint.desc": "Using a fragmented file format or MKV allows for partial recordings to be recovered in case of the recording being abruptly ended like a computer crash or RePlays crashes.",
       "audio": "Audio Sources",
+      "audio.separateTracks": "Record separate audio tracks",
+      "audio.separateTracks.hint": "Keeps the game, other desktop sounds and each microphone on their own audio tracks next to the combined one. On Windows, desktop sound is then taken from all output devices",
       "audio.gameOnly": "Exclusively capture game audio",
       "audio.gameOnly.hint": "Records only the game's audio, ignoring the devices configured below",
       "audio.output": "Output Devices",

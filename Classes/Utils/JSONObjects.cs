@@ -283,6 +283,9 @@ namespace RePlays.Utils {
         private bool _captureGameAudio = false;
         public bool captureGameAudio { get { return _captureGameAudio; } set { _captureGameAudio = value; } }
 
+        // game, desktop and each microphone on audio tracks of their own, next to the combined one
+        public bool separateAudioTracks { get; set; } = true;
+
         private bool _captureHdr = false;
         public bool captureHdr { get { return _captureHdr; } set { _captureHdr = value; } }
     }

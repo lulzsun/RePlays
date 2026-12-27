@@ -11,6 +11,7 @@ on:
     branches: [main]
     paths:
       - build-libobs.cmd
+      - packaging/libobs/**
       - .github/actions/libobs/action.yml
       - .github/workflows/libobs.yml
 

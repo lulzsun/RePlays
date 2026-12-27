@@ -18,6 +18,12 @@ if not exist "%OBS_STUDIO_DIR%" (
 	git clone --recursive -b %OBS_STUDIO_VERSION% --single-branch https://github.com/obsproject/obs-studio.git "obs-studio-%OBS_STUDIO_VERSION%" || goto :error
 )
 
+:: our changes to obs (packaging\libobs), applied to a clean copy of the files they
+:: touch so that running the script again does not apply them twice
+for %%p in ("%BASE_DIR%\packaging\libobs\*.patch") do (
+	git -C "%OBS_STUDIO_DIR%" apply -R --check "%%p" 2>NUL || git -C "%OBS_STUDIO_DIR%" apply "%%p" || goto :error
+)
+
 :: download the official release of obs studio (to copy signed win-capture hooks)
 :: the download and the extraction each go to a ".part" location and are only
 :: renamed into place once complete, so an interrupted run can never leave a

@@ -298,7 +298,17 @@ namespace RePlays.Recorders {
             audioEncoders.TryAdd("combined", obs_audio_encoder_create(audioEncoderId, "combined", IntPtr.Zero, 0, IntPtr.Zero));
             obs_encoder_set_audio(audioEncoders["combined"], obs_get_audio());
 #if WINDOWS
-            if (captureSettings.captureGameAudio) CreateAudioApplicationSource(new AudioApplication(session.GameTitle, recordWindow));
+            var game = new AudioApplication(session.GameTitle, recordWindow);
+            if (captureSettings.captureGameAudio) CreateAudioApplicationSource(game, "game");
+            else if (captureSettings.separateAudioTracks && CanCaptureProcessAudio) {
+                // the game, everything else that plays, and each microphone get a track of their own
+                CreateAudioApplicationSource(game, "game");
+                CreateAudioApplicationSource(game, "desktop", exclude: true,
+                    volume: captureSettings.outputDevices.FirstOrDefault()?.deviceVolume ?? 100);
+                foreach (var inputDevice in captureSettings.inputDevices) {
+                    CreateAudioDeviceSource(inputDevice);
+                }
+            }
             else SetupAudioSources();
 #else
             SetupAudioSources();
@@ -575,38 +585,46 @@ namespace RePlays.Recorders {
         }
 
 #if WINDOWS
-        private void CreateAudioApplicationSource(AudioApplication application) {
-            string id = "(application) " + application.name;
+        // per process audio capture came with Windows 10 2004
+        static bool CanCaptureProcessAudio => Environment.OSVersion.Version.Build >= 19041;
+
+        /// <summary> Captures what an application plays, or with exclude, everything but that application. </summary>
+        private void CreateAudioApplicationSource(AudioApplication application, string id = null, bool exclude = false, int? volume = null) {
+            id ??= "(application) " + application.name;
             IntPtr settings = obs_data_create();
             obs_data_set_string(settings, "window", application.windowClassNameId);
-            audioSources.TryAdd(id, obs_audio_source_create(audioProcessSourceId, id, settings: settings, mono: false));
-            obs_set_output_source((uint)audioSources.Count, audioSources[id]);
-            obs_source_set_audio_mixers(audioSources[id], 1 | (uint)(1 << Math.Min(audioSources.Count, 5)));
-            obs_source_set_volume(audioSources[id], application.applicationVolume / (float)100);
-            if (audioSources.Count <= 6) {
-                audioEncoders.TryAdd(id, obs_audio_encoder_create(audioEncoderId, id, IntPtr.Zero, (UIntPtr)(audioSources.Count), IntPtr.Zero));
-                obs_encoder_set_audio(audioEncoders[id], obs_get_audio());
-            }
-            else
-                Logger.WriteLine($"[Warning] Exceeding 6 audio sources ({audioSources.Count}), cannot add another track (max = 6)");
+            // needs the win-wasapi patch in packaging/libobs
+            obs_data_set_bool(settings, "exclude", exclude);
+            AddAudioSource(id, id, obs_audio_source_create(audioProcessSourceId, id, settings: settings, mono: false),
+                volume ?? application.applicationVolume);
         }
 
 #endif
+
+        /// <summary> Puts a source in the combined track, and in a track of its own if those are wanted. </summary>
+        private void AddAudioSource(string id, string label, IntPtr source, int volume) {
+            audioSources.TryAdd(id, source);
+            obs_set_output_source((uint)audioSources.Count, source);
+            obs_source_set_volume(source, volume / (float)100);
+            if (!captureSettings.separateAudioTracks) {
+                obs_source_set_audio_mixers(source, 1);
+                return;
+            }
+            obs_source_set_audio_mixers(source, 1 | (uint)(1 << Math.Min(audioSources.Count, 5)));
+            if (audioSources.Count <= 5) {
+                audioEncoders.TryAdd(id, obs_audio_encoder_create(audioEncoderId, label, IntPtr.Zero, (UIntPtr)(audioSources.Count), IntPtr.Zero));
+                obs_encoder_set_audio(audioEncoders[id], obs_get_audio());
+            }
+            else
+                Logger.WriteLine($"[Warning] More than 5 audio sources ({audioSources.Count}), this one shares the last track");
+        }
 
         private void CreateAudioDeviceSource(AudioDevice device) {
             string deviceType = device.isInput ? "(input) " : "(output) ";
             string id = deviceType + device.deviceId;
             string label = deviceType + device.deviceLabel;
-            audioSources.TryAdd(id, obs_audio_source_create(device.isInput ? audioInSourceId : audioOutSourceId, label, deviceId: device.deviceId, mono: device.isInput));
-            obs_set_output_source((uint)audioSources.Count, audioSources[id]);
-            obs_source_set_audio_mixers(audioSources[id], 1 | (uint)(1 << Math.Min(audioSources.Count, 5)));
-            obs_source_set_volume(audioSources[id], device.deviceVolume / (float)100);
-            if (audioSources.Count <= 6) {
-                audioEncoders.TryAdd(id, obs_audio_encoder_create(audioEncoderId, label, IntPtr.Zero, (UIntPtr)(audioSources.Count), IntPtr.Zero));
-                obs_encoder_set_audio(audioEncoders[id], obs_get_audio());
-            }
-            else
-                Logger.WriteLine($"[Warning] Exceeding 6 audio sources ({audioSources.Count}), cannot add another track (max = 6)");
+            AddAudioSource(id, label, obs_audio_source_create(device.isInput ? audioInSourceId : audioOutSourceId, label, deviceId: device.deviceId, mono: device.isInput),
+                device.deviceVolume);
 
             if (device.denoiser) {
                 nint settings = obs_data_create();

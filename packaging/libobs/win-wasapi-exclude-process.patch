@@ -1,0 +1,101 @@
+diff --git a/plugins/win-wasapi/win-wasapi.cpp b/plugins/win-wasapi/win-wasapi.cpp
+index e68d7c39b..ee2704e88 100644
+--- a/plugins/win-wasapi/win-wasapi.cpp
++++ b/plugins/win-wasapi/win-wasapi.cpp
+@@ -28,6 +28,7 @@ using namespace std;
+ #define OPT_USE_DEVICE_TIMING "use_device_timing"
+ #define OPT_WINDOW "window"
+ #define OPT_PRIORITY "priority"
++#define OPT_EXCLUDE "exclude"
+ 
+ WASAPINotify *GetNotify();
+ static void GetWASAPIDefaults(obs_data_t *settings);
+@@ -159,6 +160,7 @@ class WASAPISource {
+ 	PFN_RtwqPutWaitingWorkItem rtwq_put_waiting_work_item = NULL;
+ 	bool rtwq_supported = false;
+ 	window_priority priority;
++	bool exclude = false;
+ 	string window_class;
+ 	string title;
+ 	string executable;
+@@ -240,7 +242,7 @@ class WASAPISource {
+ 
+ 	static ComPtr<IMMDevice> InitDevice(IMMDeviceEnumerator *enumerator, bool isDefaultDevice, SourceType type,
+ 					    const string device_id);
+-	static ComPtr<IAudioClient> InitClient(IMMDevice *device, SourceType type, DWORD process_id,
++	static ComPtr<IAudioClient> InitClient(IMMDevice *device, SourceType type, DWORD process_id, bool exclude,
+ 					       PFN_ActivateAudioInterfaceAsync activate_audio_interface_async,
+ 					       speaker_layout &speakers, audio_format &format, uint32_t &sampleRate);
+ 	static void InitFormat(const WAVEFORMATEX *wfex, enum speaker_layout &speakers, enum audio_format &format,
+@@ -256,6 +258,7 @@ class WASAPISource {
+ 		bool useDeviceTiming;
+ 		bool isDefaultDevice;
+ 		window_priority priority;
++		bool exclude;
+ 		string window_class;
+ 		string title;
+ 		string executable;
+@@ -475,6 +478,7 @@ WASAPISource::UpdateParams WASAPISource::BuildUpdateParams(obs_data_t *settings)
+ 	params.useDeviceTiming = obs_data_get_bool(settings, OPT_USE_DEVICE_TIMING);
+ 	params.isDefaultDevice = _strcmpi(params.device_id.c_str(), "default") == 0;
+ 	params.priority = (window_priority)obs_data_get_int(settings, "priority");
++	params.exclude = obs_data_get_bool(settings, OPT_EXCLUDE);
+ 	params.window_class.clear();
+ 	params.title.clear();
+ 	params.executable.clear();
+@@ -507,6 +511,7 @@ void WASAPISource::UpdateSettings(UpdateParams &&params)
+ 	useDeviceTiming = params.useDeviceTiming;
+ 	isDefaultDevice = params.isDefaultDevice;
+ 	priority = params.priority;
++	exclude = params.exclude;
+ 	window_class = std::move(params.window_class);
+ 	title = std::move(params.title);
+ 	executable = std::move(params.executable);
+@@ -537,7 +542,8 @@ void WASAPISource::Update(obs_data_t *settings)
+ 	UpdateParams params = BuildUpdateParams(settings);
+ 
+ 	const bool restart = (sourceType == SourceType::ProcessOutput)
+-				     ? ((priority != params.priority) || (window_class != params.window_class) ||
++				     ? ((priority != params.priority) || (exclude != params.exclude) ||
++					(window_class != params.window_class) ||
+ 					(title != params.title) || (executable != params.executable))
+ 				     : (device_id.compare(params.device_id) != 0);
+ 
+@@ -553,7 +559,8 @@ void WASAPISource::OnWindowChanged(obs_data_t *settings)
+ 	UpdateParams params = BuildUpdateParams(settings);
+ 
+ 	const bool restart = (sourceType == SourceType::ProcessOutput)
+-				     ? ((priority != params.priority) || (window_class != params.window_class) ||
++				     ? ((priority != params.priority) || (exclude != params.exclude) ||
++					(window_class != params.window_class) ||
+ 					(title != params.title) || (executable != params.executable))
+ 				     : (device_id.compare(params.device_id) != 0);
+ 
+@@ -630,7 +637,7 @@ static DWORD GetSpeakerChannelMask(speaker_layout layout)
+ 	return (DWORD)layout;
+ }
+ 
+-ComPtr<IAudioClient> WASAPISource::InitClient(IMMDevice *device, SourceType type, DWORD process_id,
++ComPtr<IAudioClient> WASAPISource::InitClient(IMMDevice *device, SourceType type, DWORD process_id, bool exclude,
+ 					      PFN_ActivateAudioInterfaceAsync activate_audio_interface_async,
+ 					      speaker_layout &speakers, audio_format &format, uint32_t &samples_per_sec)
+ {
+@@ -668,7 +675,8 @@ ComPtr<IAudioClient> WASAPISource::InitClient(IMMDevice *device, SourceType type
+ 		audioclientActivationParams.ActivationType = AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK;
+ 		audioclientActivationParams.ProcessLoopbackParams.TargetProcessId = process_id;
+ 		audioclientActivationParams.ProcessLoopbackParams.ProcessLoopbackMode =
+-			PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE;
++			exclude ? PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE
++				: PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE;
+ 		PROPVARIANT activateParams{};
+ 		activateParams.vt = VT_BLOB;
+ 		activateParams.blob.cbSize = sizeof(audioclientActivationParams);
+@@ -834,7 +842,7 @@ void WASAPISource::Initialize()
+ 
+ 	ResetEvent(receiveSignal);
+ 
+-	ComPtr<IAudioClient> temp_client = InitClient(device, sourceType, process_id, activate_audio_interface_async,
++	ComPtr<IAudioClient> temp_client = InitClient(device, sourceType, process_id, exclude, activate_audio_interface_async,
+ 						      speakers, format, sampleRate);
+ 	if (sourceType == SourceType::DeviceOutput)
+ 		ClearBuffer(device);

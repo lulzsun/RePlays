@@ -1,2 +1,4 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+# applied to the obs sources by git, which wants them as they were written
+*.patch -text
