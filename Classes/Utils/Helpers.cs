@@ -1111,10 +1111,25 @@ namespace RePlays.Utils {
             try {
                 string[] thumbsExtensions = [".jpg", ".webp", ".png", ".metadata", ".waveform", ".waveform1", ".waveform2", ".waveform3", ".waveform4", ".waveform5", ".m4a"];
                 HashSet<string> videos = new(pathComparer);
-                List<FileInfo> thumbsFiles = [];
+                List<FileInfo> thumbsFiles = [], partFiles = [];
                 foreach (FileInfo file in new DirectoryInfo(GetPlaysFolder()).EnumerateFiles("*.*", SearchOption.AllDirectories)) {
                     if (Path.GetFileName(file.DirectoryName) != ".thumbs") videos.Add(Path.Combine(file.DirectoryName, Path.GetFileNameWithoutExtension(file.Name)));
                     else if (thumbsExtensions.Contains(file.Extension)) thumbsFiles.Add(file);
+                    else if (file.Extension == ".part") partFiles.Add(file);
+                }
+
+                // what an ffmpeg that was ended on exit left half written; none is being written under the lock
+                if (partFiles.Count > 0) {
+                    lock (_audioTrackLock) {
+                        foreach (FileInfo file in partFiles) {
+                            try {
+                                file.Delete();
+                            }
+                            catch (Exception e) {
+                                Logger.WriteLine($"Failed to delete {file.FullName} : {e.Message}");
+                            }
+                        }
+                    }
                 }
 
                 int purged = 0;
