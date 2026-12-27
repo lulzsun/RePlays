@@ -572,7 +572,6 @@ const handleOnMouseMove = function (e) {
   if (drag.seek) return mouseSeek(e);
 
   const clip = drag.clip, width = seekWindowElement.clientWidth;
-  drag.moved = true;
   const percent = pixels => `${(pixels / width) * 100}%`;
   if (drag.side === '') {
     clip.style.left = percent(Math.min(timelinePosition(e, drag.offset), width - clip.offsetWidth));
@@ -587,12 +586,10 @@ const handleOnMouseMove = function (e) {
   }
 }
 
-const handleOnMouseUp = function (e) {
+const handleOnMouseUp = function () {
   if (drag !== null && drag.clip !== undefined) {
-    if (!drag.clip.classList.contains('audio-section')) clipsChanged();
-    // a section that was only clicked is asked for its level
-    else if (drag.moved) audioSectionsChanged();
-    else showContextMenu(drag.clip, e.clientX, e.clientY);
+    if (drag.clip.classList.contains('audio-section')) audioSectionsChanged();
+    else clipsChanged();
   }
   drag = null;
 }
