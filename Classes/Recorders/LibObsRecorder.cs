@@ -1044,6 +1044,11 @@ namespace RePlays.Recorders {
                 range = video_range_type.VIDEO_RANGE_DEFAULT,
                 scale_type = obs_scale_type.OBS_SCALE_BILINEAR,
             };
+            // AMD's AV1 encoder pads the picture to a 64x16 grid, which shows as a stripe on the right and bottom
+            if (captureSettings.encoder == "Hardware (AMD AV1)") {
+                ovi.output_width = Math.Max(64, (ovi.output_width + 32) / 64 * 64);
+                ovi.output_height = Math.Max(16, (ovi.output_height + 8) / 16 * 16);
+            }
             if (captureSettings.captureHdr) {
                 if (WindowService.IsHdrEnabled(windowHandle)) obs_set_video_levels(300, 1000);
             }
