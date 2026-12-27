@@ -4,6 +4,7 @@ const timelineElement = document.getElementById('timelineElement');
 const seekWindowElement = document.getElementById('seekWindowElement');
 const seekBarElement = document.getElementById('seekBarElement');
 const contextMenuElement = document.getElementById('contextMenuElement');
+const audioLanesElement = document.getElementById('audioLanesElement');
 
 const ZOOMS = [
   100, 110, 125, 150, 175, 200, 250, 300, 400, 500, 1000, 2000, 3000, 4000, 5000, 7500, 10000,
@@ -14,6 +15,7 @@ let currentZoom = 0;
 let drag = null;           // what the mouse has hold of on the timeline: the seek bar or a clip
 let contextTarget = null;  // the clip or bookmark that the context menu was opened on
 let opener = null;         // the card the video was opened from, which gets the focus back
+let audioMix = null;       // the audio tracks playing apart, while sections change their levels
 
 // Opens a video in the player, or leaves the player when there is none to open. It gets its own
 // entry in the history, so that Back returns to the page it was opened from, unless the history
@@ -83,6 +85,9 @@ const cleanUp = function () {
 
   // the timeline goes back to being nobody's; the clips stay in localStorage for the next time
   getClips().forEach(clip => clip.remove());
+  stopAudioMix();
+  audioLanesElement.replaceChildren();
+  delete playerElement.dataset.audioTracks;
   document.getElementById('bookmarksElement').replaceChildren();
   document.getElementById('waveformElement').replaceChildren();
   document.getElementById('videoActionsElement').replaceChildren();
@@ -105,6 +110,7 @@ const secondsToHHMMSS = function (seconds) {
 const handleVideoPlaying = function () {
   const time = videoElement.currentTime, duration = videoElement.duration || 0;
   seekBarElement.style.left = `calc(${duration ? (time / duration) * 100 : 0}% - 3px)`;
+  document.getElementById('audioSeekElement').style.left = `calc(${duration ? (time / duration) * 100 : 0}% - 1px)`;
   const text = `${secondsToHHMMSS(time)} / ${secondsToHHMMSS(duration)}`;
   document.getElementById('timeElement').textContent = text;
   document.getElementById('overlayTimeElement').textContent = text;
@@ -162,6 +168,7 @@ const zoom = function (direction) {
   // the ruler and the seek window are what grow; the timeline scrolls over them
   seekWindowElement.previousElementSibling.style.width = `calc(${ZOOMS[currentZoom]}% - 12px)`;
   seekWindowElement.style.width = `calc(${ZOOMS[currentZoom]}% - 12px)`;
+  document.getElementById('audioTracksElement').style.width = `calc(${ZOOMS[currentZoom]}% - 12px)`;
   document.getElementById('zoomElement').textContent = `${ZOOMS[currentZoom]}%`;
   if (direction !== 0) seekBarElement.scrollIntoView({ block: 'nearest', inline: 'center' });
 }
@@ -205,6 +212,152 @@ const clipsChanged = function () {
   // what is only of use with a clip on the timeline shows itself by this
   playerElement.toggleAttribute('data-clips', clips.length > 0);
   document.getElementById('clipsLabelElement').textContent = clips.length;
+}
+
+// The audio tracks are out of sight until their button is pressed, which the next video remembers.
+const applyAudioTracks = function () {
+  const shown = localStorage.getItem('audioTracks') === 'shown';
+  playerElement.toggleAttribute('data-audio-tracks', shown && audioLanesElement.querySelector('.audio-track') !== null);
+  document.getElementById('audioTracksButtonElement').ariaPressed = shown;
+}
+
+const toggleAudioTracks = function () {
+  localStorage.setItem('audioTracks', localStorage.getItem('audioTracks') === 'shown' ? 'hidden' : 'shown');
+  applyAudioTracks();
+}
+
+// The sections of the audio tracks that play at another level than recorded. Like the clips they
+// are elements, on the lane of their track, placed and sized in percent of the video and kept in
+// localStorage; their level is in percent as well, 0 being silent.
+const getAudioSectionElements = function () {
+  return [...audioLanesElement.querySelectorAll('.audio-section')];
+}
+
+// The sections as the server takes them: in seconds, with 1 for the level as recorded.
+const getAudioSections = function () {
+  const duration = videoElement.duration || 0;
+  return getAudioSectionElements().map(section => ({
+    track: Number(section.parentElement.dataset.track),
+    start: (parseFloat(section.style.left) / 100) * duration,
+    duration: (parseFloat(section.style.width) / 100) * duration,
+    level: Number(section.dataset.level) / 100
+  }));
+}
+
+const addAudioSection = function (track, start, duration, level = 0) {
+  const lane = audioLanesElement.querySelector(`.audio-track[data-track="${track}"]`);
+  if (lane === null) return;
+  if (start === undefined) {
+    // a new section silences the ten seconds after wherever the video is
+    if (!videoElement.duration) return;
+    duration = Math.min(10 / videoElement.duration, 1) * 100;
+    start = Math.min((videoElement.currentTime / videoElement.duration) * 100, 100 - duration);
+  }
+
+  const section = document.getElementById('audioSectionTemplate').content.firstElementChild.cloneNode(true);
+  section.style.left = `${start}%`;
+  section.style.width = `${duration}%`;
+  section.dataset.level = level;
+  section.querySelector('span').textContent = `${level}%`;
+  lane.appendChild(section);
+  audioSectionsChanged();
+}
+
+const audioSectionsChanged = function () {
+  const sections = getAudioSectionElements().map(section => ({
+    track: Number(section.parentElement.dataset.track), start: parseFloat(section.style.left),
+    duration: parseFloat(section.style.width), level: Number(section.dataset.level)
+  }));
+  const stored = JSON.parse(localStorage.getItem('audioSections') || '{}');
+  if (sections.length > 0) stored[videoPath] = sections;
+  else delete stored[videoPath];
+  localStorage.setItem('audioSections', JSON.stringify(stored));
+
+  if (sections.length > 0) startAudioMix();
+  else stopAudioMix();
+}
+
+// Run by the server's answer to opening a video, once the lanes it brought are in place.
+const restoreAudioSections = function () {
+  for (const section of JSON.parse(localStorage.getItem('audioSections') || '{}')[videoPath] || []) {
+    addAudioSection(section.track, section.start, section.duration, section.level);
+  }
+  applyAudioTracks();
+}
+
+// The level menu's slider, which is the context menu's while it is opened on a section.
+const setAudioLevel = function (level) {
+  if (contextTarget === null || !contextTarget.classList.contains('audio-section')) return;
+  contextTarget.dataset.level = level;
+  contextTarget.querySelector('span').textContent = `${level}%`;
+  document.querySelector('#audioLevelElement span:last-child').textContent = `${level}%`;
+  audioSectionsChanged();
+}
+
+const showContextMenu = function (target, x, y) {
+  contextTarget = target;
+  const section = target.classList.contains('audio-section');
+  document.getElementById('audioLevelElement').classList.toggle('hidden', !section);
+  if (section) {
+    document.querySelector('#audioLevelElement input').value = target.dataset.level;
+    document.querySelector('#audioLevelElement span:last-child').textContent = `${target.dataset.level}%`;
+  }
+  contextMenuElement.classList.remove('hidden');
+  // kept on the page, as the timeline is at its bottom
+  contextMenuElement.style.left = `${Math.min(x, window.innerWidth - contextMenuElement.offsetWidth - 4)}px`;
+  contextMenuElement.style.top = `${Math.min(y, window.innerHeight - contextMenuElement.offsetHeight - 4)}px`;
+}
+
+// A video plays the mix of its audio tracks, which is of no use for hearing a section: while
+// there are any, the video is muted and its tracks play beside it, each at the level that its
+// sections give it. They follow the video on every frame, as nothing else keeps them together.
+const startAudioMix = function () {
+  if (audioMix !== null) return;
+  const context = new AudioContext();
+  audioMix = { context, tracks: [] };
+  const mix = audioMix;
+  for (const lane of audioLanesElement.querySelectorAll('.audio-track')) {
+    const track = Number(lane.dataset.track);
+    const element = new Audio(`/videos/audio?video=${encodeURIComponent(videoPath)}&track=${track}`);
+    element.preload = 'auto';
+    // without one of its tracks the mix is not the video's sound anymore
+    element.onerror = () => { if (audioMix === mix) stopAudioMix(); };
+    const gain = context.createGain();
+    context.createMediaElementSource(element).connect(gain).connect(context.destination);
+    mix.tracks.push({ track, element, gain });
+  }
+  videoElement.muted = true;
+
+  const follow = function () {
+    if (audioMix !== mix) return;
+    const time = videoElement.currentTime, duration = videoElement.duration || 0;
+    const playing = !videoElement.paused && !videoElement.seeking && videoElement.readyState > 2;
+    const sections = getAudioSections();
+    if (playing && context.state === 'suspended') context.resume();
+    for (const { track, element, gain } of mix.tracks) {
+      if (element.playbackRate !== videoElement.playbackRate) element.playbackRate = videoElement.playbackRate;
+      if (Math.abs(element.currentTime - time) > (playing ? 0.15 : 0.01)) element.currentTime = time;
+      if (playing && element.paused) element.play().catch(() => { });
+      else if (!playing && !element.paused) element.pause();
+      gain.gain.value = sections
+        .filter(section => section.track === track && time >= section.start && time < section.start + section.duration)
+        .reduce((level, section) => level * section.level, videoElement.volume);
+    }
+    requestAnimationFrame(follow);
+  }
+  follow();
+}
+
+const stopAudioMix = function () {
+  if (audioMix === null) return;
+  for (const { element } of audioMix.tracks) {
+    element.pause();
+    element.removeAttribute('src');
+    element.load();
+  }
+  audioMix.context.close();
+  audioMix = null;
+  videoElement.muted = false;
 }
 
 // The kinds of bookmark that the timeline leaves out, which is the assists until told otherwise.
@@ -270,6 +423,9 @@ const deleteContextTarget = function (target = contextTarget) {
   if (target.classList.contains('bookmark')) {
     // a bookmark is the video's, so the server removes it and answers with the ones left
     htmx.trigger(target, 'delete');
+  } else if (target.classList.contains('audio-section')) {
+    target.remove();
+    audioSectionsChanged();
   } else {
     target.remove();
     clipsChanged();
@@ -366,9 +522,11 @@ const handleOnKeyDown = function (e) {
 
 const handleOnMouseDown = function (e) {
   if (!contextMenuElement.contains(e.target)) contextMenuElement.classList.add('hidden');
-  if (e.button !== 0 || !seekWindowElement.contains(e.target)) return;
+  // the lanes of the audio tracks are the timeline as well, but for their buttons
+  const lane = e.target.closest('.audio-track');
+  if (e.button !== 0 || e.target.closest('button') !== null || (!seekWindowElement.contains(e.target) && lane === null)) return;
 
-  const clip = e.target.closest('.clip');
+  const clip = e.target.closest('.clip, .audio-section');
   if (e.target === seekBarElement) {
     drag = { seek: true };
   } else if (clip !== null && e.detail === 1) {
@@ -381,7 +539,7 @@ const handleOnMouseDown = function (e) {
       offset: e.clientX - clip.getBoundingClientRect().left,
       anchor: side === 'left' ? clip.offsetLeft + clip.offsetWidth : clip.offsetLeft
     };
-  } else if (e.target === seekWindowElement || e.detail === 2) {
+  } else if (e.target === seekWindowElement || e.target === lane || e.detail === 2) {
     // the timeline seeks on a click, and what lies on top of it on a double click
     mouseSeek(e);
   }
@@ -392,6 +550,7 @@ const handleOnMouseMove = function (e) {
   if (drag.seek) return mouseSeek(e);
 
   const clip = drag.clip, width = seekWindowElement.clientWidth;
+  drag.moved = true;
   const percent = pixels => `${(pixels / width) * 100}%`;
   if (drag.side === '') {
     clip.style.left = percent(Math.min(timelinePosition(e, drag.offset), width - clip.offsetWidth));
@@ -406,19 +565,22 @@ const handleOnMouseMove = function (e) {
   }
 }
 
-const handleOnMouseUp = function () {
-  if (drag !== null && drag.clip !== undefined) clipsChanged();
+const handleOnMouseUp = function (e) {
+  if (drag !== null && drag.clip !== undefined) {
+    if (!drag.clip.classList.contains('audio-section')) clipsChanged();
+    // a section that was only clicked is asked for its level
+    else if (drag.moved) audioSectionsChanged();
+    else showContextMenu(drag.clip, e.clientX, e.clientY);
+  }
   drag = null;
 }
 
 const handleOnContextMenu = function (e) {
-  contextTarget = e.target.closest('.clip, .bookmark');
-  if (contextTarget === null) return;
+  const target = e.target.closest('.clip, .bookmark, .audio-section');
+  if (target === null) return;
 
   e.preventDefault();
-  contextMenuElement.style.left = `${e.clientX}px`;
-  contextMenuElement.style.top = `${e.clientY}px`;
-  contextMenuElement.classList.remove('hidden');
+  showContextMenu(target, e.clientX, e.clientY);
 }
 
 handlePopState();

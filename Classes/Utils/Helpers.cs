@@ -598,9 +598,10 @@ namespace RePlays.Utils {
         ///  root scale so that the quiet parts still show. Kept beside the thumbnail, as ffmpeg has
         ///  to go through all of the audio for it.
         /// </summary>
-        public static byte[] GetOrCreateWaveform(string videoPath) {
+        public static byte[] GetOrCreateWaveform(string videoPath, int track = 0) {
             string thumbsDir = Path.Combine(Path.GetDirectoryName(videoPath), ".thumbs/");
-            string waveformPath = Path.Combine(thumbsDir, Path.GetFileNameWithoutExtension(videoPath) + ".waveform");
+            // the first audio track is the mix of all the others, which have a waveform each as well
+            string waveformPath = Path.Combine(thumbsDir, Path.GetFileNameWithoutExtension(videoPath) + ".waveform" + (track > 0 ? track : ""));
             // one at a time, as each has the disk seeking through a whole video
             lock (_waveformLock) {
                 try {
@@ -614,8 +615,7 @@ namespace RePlays.Utils {
                             RedirectStandardOutput = true,
                             UseShellExecute = false,
                             FileName = Path.Join(GetFFmpegFolder(), "ffmpeg"),
-                            // the first audio track is the mix of all the others
-                            Arguments = $"-v error -nostdin -i \"{videoPath}\" -map 0:a:0 -ac 1 -ar {sampleRate} -f s16le -",
+                            Arguments = $"-v error -nostdin -i \"{videoPath}\" -map 0:a:{track} -ac 1 -ar {sampleRate} -f s16le -",
                         }
                     };
                     process.Start();
@@ -642,6 +642,120 @@ namespace RePlays.Utils {
                     return null;
                 }
             }
+        }
+
+        /// <summary>
+        ///  The titles of a video's audio tracks, in their order. Where there are several, the first
+        ///  is the mix of the others (see LibObsRecorder), and null stands for one without a title.
+        /// </summary>
+        public static List<string> GetAudioTracks(string videoPath) {
+            var tracks = new List<string>();
+            try {
+                using var process = Process.Start(new ProcessStartInfo {
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    UseShellExecute = false,
+                    FileName = Path.Join(GetFFmpegFolder(), "ffprobe"),
+                    Arguments = $"-v error -select_streams a -show_entries stream=index:stream_tags=title -of csv=p=0 \"{videoPath}\"",
+                });
+                foreach (var line in process.StandardOutput.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)) {
+                    var comma = line.IndexOf(',');
+                    tracks.Add(comma < 0 || comma == line.Length - 1 ? null : line[(comma + 1)..]);
+                }
+                process.WaitForExit();
+            }
+            catch (Exception ex) {
+                Logger.WriteLine($"Failed to read the audio tracks of {videoPath}, details: {ex.Message}");
+            }
+            return tracks;
+        }
+
+        private static readonly object _audioTrackLock = new();
+
+        /// <summary>
+        ///  One audio track of a video as a file of its own, which is what the editor plays in place
+        ///  of the video's sound while tracks have their levels changed. Kept in the temp folder for a day.
+        /// </summary>
+        public static string GetOrCreateAudioTrack(string videoPath, int track) {
+            lock (_audioTrackLock) {
+                try {
+                    var video = new FileInfo(videoPath);
+                    if (!video.Exists || IsBeingRecorded(videoPath)) return null;
+                    string folder = Path.Join(GetTempFolder(), "audio");
+                    Directory.CreateDirectory(folder);
+                    // named by what it was taken from, so a video that changed gets new ones
+                    var source = Encoding.UTF8.GetBytes($"{video.FullName}|{video.Length}|{video.LastWriteTimeUtc.Ticks}");
+                    string audioPath = Path.Join(folder, $"{Convert.ToHexString(SHA1.HashData(source))[..16]}-{track}.m4a");
+                    if (File.Exists(audioPath)) {
+                        File.SetLastWriteTimeUtc(audioPath, DateTime.UtcNow);
+                        return audioPath;
+                    }
+                    foreach (var old in new DirectoryInfo(folder).GetFiles("*.m4a")) {
+                        if (DateTime.UtcNow - old.LastWriteTimeUtc > TimeSpan.FromDays(1)) old.Delete();
+                    }
+
+                    string partPath = audioPath + ".part";
+                    using var process = Process.Start(new ProcessStartInfo {
+                        CreateNoWindow = true,
+                        UseShellExecute = false,
+                        FileName = Path.Join(GetFFmpegFolder(), "ffmpeg"),
+                        Arguments = $"-v error -nostdin -y -i \"{videoPath}\" -map 0:a:{track} -c copy -movflags +faststart -f mp4 \"{partPath}\"",
+                    });
+                    process.WaitForExit();
+                    if (process.ExitCode != 0) {
+                        File.Delete(partPath);
+                        return null;
+                    }
+                    File.Move(partPath, audioPath, true);
+                    return audioPath;
+                }
+                catch (Exception ex) {
+                    Logger.WriteLine($"Failed to take audio track {track} out of {videoPath}, details: {ex.Message}");
+                    return null;
+                }
+            }
+        }
+
+        /// <summary>
+        ///  The filter that mixes the separate audio tracks of a video back into one for a clip, with
+        ///  the sections that have another level than recorded. Takes the part of the video that the clip is.
+        /// </summary>
+        static string GetAudioMixFilter(string videoPath, AudioSection[] audioSections, double start, double duration) {
+            int tracks = GetAudioTracks(videoPath).Count;
+            string number(double value) => value.ToString("0.###", CultureInfo.InvariantCulture);
+            var filter = new StringBuilder();
+            for (int track = 1; track < tracks; track++) {
+                // the clip starts at 0, wherever in the video it was cut from
+                var levels = audioSections
+                    .Where(section => section.track == track)
+                    .Select(section => (start: section.start - start, end: section.start + section.duration - start, section.level))
+                    .Where(section => section.end > 0 && section.start < duration)
+                    .Select(section => $"volume={number(section.level)}:enable='between(t,{number(Math.Max(section.start, 0))},{number(section.end)})'")
+                    .ToList();
+                filter.Append($"[0:a:{track}]{(levels.Count > 0 ? string.Join(',', levels) : "anull")}[a{track}];");
+            }
+            for (int track = 1; track < tracks; track++) filter.Append($"[a{track}]");
+            return filter.Append($"amix=inputs={tracks - 1}:normalize=0[a]").ToString();
+        }
+
+        /// <summary> Where the last keyframe at or before a time of a video is, which is where a copy of it has to start. </summary>
+        static double GetKeyframeBefore(string videoPath, double time) {
+            try {
+                using var process = Process.Start(new ProcessStartInfo {
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    UseShellExecute = false,
+                    FileName = Path.Join(GetFFmpegFolder(), "ffprobe"),
+                    Arguments = $"-v error -select_streams v:0 -read_intervals \"{time.ToString(CultureInfo.InvariantCulture)}%+#1\" -show_entries packet=pts_time -of csv=p=0 \"{videoPath}\"",
+                });
+                string first = process.StandardOutput.ReadToEnd().Split('\n')[0].Trim().TrimEnd(',');
+                process.WaitForExit();
+                if (double.TryParse(first, NumberStyles.Float, CultureInfo.InvariantCulture, out var keyframe) && keyframe >= 0 && keyframe <= time) return keyframe;
+            }
+            catch (Exception ex) {
+                Logger.WriteLine($"Failed to find the keyframe before {time} in {videoPath}, details: {ex.Message}");
+            }
+            return time;
         }
 
         private static readonly object _metafileLock = new();
@@ -723,7 +837,7 @@ namespace RePlays.Utils {
         // automatic is set by storage cleanup, which has its own recycle bin setting
         public static void DeleteVideo(string filePath, bool automatic = false) {
             var metaPath = Path.Join(Path.GetDirectoryName(filePath), ".thumbs/");
-            string[] metaFileExtensions = new string[] { ".png", ".jpg", ".webp", ".metadata", ".waveform" };
+            string[] metaFileExtensions = new string[] { ".png", ".jpg", ".webp", ".metadata", ".waveform", ".waveform?" };
             // a picture that was put in the folder by hand has no .thumbs beside it
             IEnumerable<string> metaFilesToDelete = !Directory.Exists(metaPath) ? [] :
                 metaFileExtensions.SelectMany(ext => Directory.GetFiles(metaPath, Path.GetFileNameWithoutExtension(filePath) + ext)).ToList();
@@ -761,7 +875,7 @@ namespace RePlays.Utils {
 #endif
         }
 
-        public static string CreateClip(string game, string videoPath, ClipSegment[] clipSegments, int index = 0, int progress = 0, string uuid = null) {
+        public static string CreateClip(string game, string videoPath, ClipSegment[] clipSegments, int index = 0, int progress = 0, string uuid = null, AudioSection[] audioSections = null) {
             string inputFile = Path.Join(GetPlaysFolder(), videoPath).Replace("\\", "/");
             string outputFile = Path.Combine(Path.GetDirectoryName(inputFile), DateTime.Now.ToString("yyyy_MM_dd_HH_mm_ss") + "-clp.mp4");
 
@@ -807,11 +921,26 @@ namespace RePlays.Utils {
                 Logger.WriteLine(startInfo.Arguments);
             }
             else {
+                // tracks with a changed level have to be mixed again, which the video can be copied through
+                double start = clipSegments[index].start, duration = clipSegments[index].duration;
+                if (audioSections is { Length: > 0 } && GetAudioTracks(inputFile).Count > 1) {
+                    // A copied video starts at the keyframe before the clip, and brings the sound from
+                    // there along. Sound that is mixed again would only start at the clip, so the
+                    // clip is asked for from that keyframe instead.
+                    if (!SettingsService.Settings.clipSettings.reEncode) {
+                        double keyframe = GetKeyframeBefore(inputFile, start);
+                        duration += start - keyframe;
+                        start = keyframe;
+                    }
+                    string audioFilter = GetAudioMixFilter(inputFile, audioSections, start, duration);
+                    codecArgs = $"-filter_complex \"{audioFilter}\" -map 0:v:0 -map \"[a]\" " +
+                        (SettingsService.Settings.clipSettings.reEncode ? codecArgs : "-c:v copy") + " -c:a aac -b:a 192k";
+                }
                 startInfo.Arguments =
                 "-v warning -hide_banner -stats " +
-                "-ss " + clipSegments[index].start.ToString(CultureInfo.InvariantCulture) + " " +
+                "-ss " + start.ToString(CultureInfo.InvariantCulture) + " " +
                 "-i \"" + inputFile + "\" " +
-                "-t " + clipSegments[index].duration.ToString(CultureInfo.InvariantCulture) + " " +
+                "-t " + duration.ToString(CultureInfo.InvariantCulture) + " " +
                 $"{codecArgs} " +
                 "-avoid_negative_ts make_zero -fflags +genpts -y " +
                 $"\"{outputFile}\"";
@@ -869,7 +998,7 @@ namespace RePlays.Utils {
                 return null;
             }
 
-            if (clipSegments.Length > 1 && index != clipSegments.Length) return CreateClip(game, videoPath, clipSegments, index + 1, (int)(progress + clipSegments[index].duration), uuid);
+            if (clipSegments.Length > 1 && index != clipSegments.Length) return CreateClip(game, videoPath, clipSegments, index + 1, (int)(progress + clipSegments[index].duration), uuid, audioSections);
             else if (clipSegments.Length > 1 && index == clipSegments.Length) {
                 WebInterface.DestroyToast(uuid);
                 Logger.WriteLine(string.Format("Created new multiclip: {0}", outputFile));
@@ -916,7 +1045,7 @@ namespace RePlays.Utils {
         // deletes thumbnails, metadata and waveforms in .thumbs folders whose video no longer exists
         public static void PurgeOrphanedThumbs() {
             try {
-                string[] thumbsExtensions = [".jpg", ".webp", ".png", ".metadata", ".waveform"];
+                string[] thumbsExtensions = [".jpg", ".webp", ".png", ".metadata", ".waveform", ".waveform1", ".waveform2", ".waveform3", ".waveform4", ".waveform5"];
                 HashSet<string> videos = new(pathComparer);
                 List<FileInfo> thumbsFiles = [];
                 foreach (FileInfo file in new DirectoryInfo(GetPlaysFolder()).EnumerateFiles("*.*", SearchOption.AllDirectories)) {

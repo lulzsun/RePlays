@@ -102,7 +102,7 @@
                 </div>
             </div>
         </div>
-        <div class="flex flex-initial h-20 grid grid-flow-row">
+        <div class="flex flex-initial h-20 group-data-[audio-tracks]:h-auto grid grid-flow-row">
             <div id="timelineElement"
                  class="w-full h-full overflow-x-scroll overflow-y-hidden bg-base-300">
                 <div style="height: 1.1rem;"
@@ -124,6 +124,12 @@
                          style="width: 6px; left: -3px;"
                          class='z-30 absolute bg-red-500 rounded-lg h-full cursor-ew-resize' />
                     <div id="bookmarksElement" />
+                </div>
+                @* The audio tracks of a video that has them apart, a lane each (the server's), with the
+                   sections that play at another level (the script's, like the clips). Hidden until asked for. *@
+                <div id="audioTracksElement" class="hidden group-data-[audio-tracks]:block relative mx-1.5 pb-1">
+                    <div id="audioLanesElement" />
+                    <div id="audioSeekElement" style="width: 2px; left: -1px;" class="z-10 absolute top-0 bg-red-500 h-full pointer-events-none" />
                 </div>
             </div>
         </div>
@@ -193,7 +199,7 @@
                    The request lasts as long as the render, and the player is marked .htmx-request for it:
                    both ways to save are disabled meanwhile, and this one shows a spinner. *@
                 <button class="save-clips btn btn-sm join-item focusable" hx-post="/videos/clips" hx-swap="none"
-                        hx-vals="js:{video: videoPath, clipSegments: JSON.stringify(getClipSegments())}"
+                        hx-vals="js:{video: videoPath, clipSegments: JSON.stringify(getClipSegments()), audioSections: JSON.stringify(getAudioSections())}"
                         hx-indicator="#playerElement" hx-disabled-elt=".save-clips"
                         hx-t-title="player.clips.save" hx-ext="i18n">
                     <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="group-[.htmx-request]:hidden" viewBox="0 0 16 16">
@@ -244,6 +250,13 @@
                     </ul>
                 </details>
                 <span id="videoActionsElement" class="join-item contents" />
+                @* shows and hides the audio tracks, for a video that has them apart *@
+                <button id="audioTracksButtonElement" class="btn btn-sm join-item rounded-none focusable hidden group-has-[.audio-track]:inline-flex aria-pressed:text-[oklch(var(--p))]"
+                        aria-pressed="false" onclick="toggleAudioTracks();" hx-t-title="player.audio.tracks" hx-ext="i18n">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+                        <path d="M8.5 2a.5.5 0 0 1 .5.5v11a.5.5 0 0 1-1 0v-11a.5.5 0 0 1 .5-.5zm-2 2a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-1 0v-7a.5.5 0 0 1 .5-.5zm4 0a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-1 0v-7a.5.5 0 0 1 .5-.5zm-6 1.5A.5.5 0 0 1 5 6v4a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm8 0a.5.5 0 0 1 .5.5v4a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm-10 1A.5.5 0 0 1 3 7v2a.5.5 0 0 1-1 0V7a.5.5 0 0 1 .5-.5zm12 0a.5.5 0 0 1 .5.5v2a.5.5 0 0 1-1 0V7a.5.5 0 0 1 .5-.5z" />
+                    </svg>
+                </button>
                 <button class="btn btn-sm join-item focusable" onclick="zoom(-1);" hx-t-title="player.zoom.out" hx-ext="i18n">-</button>
                 <span id="zoomElement" class="btn btn-sm join-item no-animation pointer-events-none">100%</span>
                 <button class="btn btn-sm join-item focusable" onclick="zoom(1);" hx-t-title="player.zoom.in" hx-ext="i18n">+</button>
@@ -262,8 +275,31 @@
             </div>
         </template>
 
-        @* opened by a right click on a clip or a bookmark, which is what Delete then applies to *@
+        @* a section of an audio track that plays at another level: placed like a clip, and it names its level *@
+        <template id="audioSectionTemplate">
+            <div style="z-index: 1;" class="audio-section grid grid-flow-col absolute top-0 bg-amber-500/60 border border-amber-500 rounded h-full cursor-grab active:cursor-grabbing">
+                <div data-side="left" class="h-full w-full">
+                    <div class="h-full w-2 -ml-0.5 cursor-col-resize"></div>
+                </div>
+                <span class="absolute inset-0 flex items-center justify-center overflow-hidden text-xs font-semibold text-white pointer-events-none"></span>
+                <div data-side="right" class="h-full w-full flex justify-end">
+                    <div class="h-full w-2 -mr-0.5 cursor-col-resize"></div>
+                </div>
+            </div>
+        </template>
+
+        @* opened by a right click on a clip or a bookmark, which is what Delete then applies to, and
+           by a click on an audio section, which has its level to set as well *@
         <ul id="contextMenuElement" class="menu hidden fixed z-50 w-max p-2 shadow bg-base-200 rounded-box">
+            <li id="audioLevelElement" class="hidden">
+                <label class="flex items-center gap-2 active:!bg-transparent active:!text-current">
+                    <span hx-t="player.audio.level" hx-ext="i18n" />
+                    <input type="range" min="0" max="200" step="5" value="0" class="range range-xs w-32"
+                           oninput="setAudioLevel(this.value);"
+                           onkeydown="if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') event.stopPropagation();" />
+                    <span class="w-10 text-right tabular-nums"></span>
+                </label>
+            </li>
             <li><button onclick="deleteContextTarget();" hx-t="player.delete" hx-ext="i18n" /></li>
         </ul>
 
@@ -282,7 +318,7 @@
                     <li class="@withClips"><button type="button" class="@entry" onclick="playClips();" hx-t="player.clips.play" hx-ext="i18n" /></li>
                     <li class="@withClips">
                         <button type="button" class="save-clips disabled:opacity-50 @entry" hx-post="/videos/clips" hx-swap="none"
-                                hx-vals="js:{video: videoPath, clipSegments: JSON.stringify(getClipSegments())}"
+                                hx-vals="js:{video: videoPath, clipSegments: JSON.stringify(getClipSegments()), audioSections: JSON.stringify(getAudioSections())}"
                                 hx-indicator="#playerElement" hx-disabled-elt=".save-clips"
                                 hx-t="player.clips.save" hx-ext="i18n" />
                     </li>
@@ -362,6 +398,31 @@ else {
         <div id="waveformElement" hx-swap-oob="innerHTML">
             <div hx-get="/videos/waveform" hx-vals="@JsonSerializer.Serialize(new { video })" hx-trigger="load" hx-swap="outerHTML" />
         </div>
+
+        @* A lane for each audio track that the video has apart from their mix, which is the first.
+           A lane's waveform is asked for once the lane is shown, and its button adds a section. *@
+        var audioTracks = GetAudioTracks(Path.Join(GetPlaysFolder(), video));
+        <div id="audioLanesElement" hx-swap-oob="innerHTML">
+            @for (var track = 1; track < audioTracks.Count; track++) {
+                var title = audioTracks[track];
+                <div class="audio-track relative h-7 mt-0.5 bg-base-content/10" data-track="@track">
+                    <div class="absolute inset-0 pointer-events-none text-base-content/30">
+                        <div hx-get="/videos/waveform" hx-vals="@JsonSerializer.Serialize(new { video, track })" hx-trigger="intersect once" hx-swap="outerHTML" />
+                    </div>
+                    <button class="sticky left-0 z-20 h-full px-1.5 inline-flex items-center gap-1 text-xs bg-base-300/80 hover:bg-base-300 rounded-r"
+                            onclick="addAudioSection(@track);" hx-t-title="player.audio.add" hx-ext="i18n">
+                        <span class="font-bold">+</span>
+                        @if (title is "game" or "desktop") {
+                            <span hx-t="player.audio.@title" hx-ext="i18n" />
+                        }
+                        else {
+                            @* a device is recorded under its kind and its name *@
+                            <span>@(title == null ? $"#{track}" : System.Text.RegularExpressions.Regex.Replace(title, @"^\((input|output|application)\) ", ""))</span>
+                        }
+                    </button>
+                </div>
+            }
+        </div>
     }
 
     <span id="videoActionsElement" hx-swap-oob="innerHTML">
@@ -398,5 +459,8 @@ else {
     </li>
     <script>
         if (window.$sn !== undefined) $sn.makeFocusable();
+        @if (opened) {
+            @:restoreAudioSections();
+        }
     </script>
 }

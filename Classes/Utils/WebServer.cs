@@ -360,6 +360,17 @@ namespace RePlays.Classes.Utils {
                                 context.Response.StatusCode = StatusCodes.Status400BadRequest;
                                 return;
                             }
+                            // The sections of the audio tracks that play at another level, as json:
+                            // [{ track, start, duration, level }] in seconds, a level of 1 being as recorded
+                            AudioSection[] audioSections = [];
+                            try {
+                                audioSections = (JsonSerializer.Deserialize<AudioSection[]>(form["audioSections"].ToString() is { Length: > 0 } json ? json : "[]") ?? [])
+                                    .Where(s => s.track >= 1 && s.duration > 0 && float.IsFinite(s.start) && float.IsFinite(s.level)).ToArray();
+                                foreach (var section in audioSections) section.level = Math.Clamp(section.level, 0, 2);
+                            }
+                            catch (JsonException ex) {
+                                Logger.WriteLine($"Could not read audio sections: {ex.Message}");
+                            }
 
                             // Rendering can take minutes, and the response waits for it: the save
                             // button is busy for as long as its request is. The render does not
@@ -367,7 +378,7 @@ namespace RePlays.Classes.Utils {
                             var game = Path.GetFileName(Path.GetDirectoryName(filePath));
                             var videoPath = Path.GetRelativePath(Functions.GetPlaysFolder(), filePath);
                             await Task.Run(() => {
-                                if (Functions.CreateClip(game, videoPath, clipSegments) == null) {
+                                if (Functions.CreateClip(game, videoPath, clipSegments, audioSections: audioSections) == null) {
                                     DisplayModal("Failed to create clip", "Error", "warning");
                                 }
                                 else {
@@ -396,7 +407,9 @@ namespace RePlays.Classes.Utils {
                         // seek bar. The answer to a video's first request waits on ffmpeg.
                         routes.MapGet("videos/waveform", async context => {
                             var filePath = ResolveVideo(context.Request.Query["video"]);
-                            var levels = filePath == null ? null : await Task.Run(() => Functions.GetOrCreateWaveform(filePath));
+                            // one of the audio tracks, for the editor's lanes; the mix of them all otherwise
+                            if (!int.TryParse(context.Request.Query["track"], out var track) || track < 0 || track > 5) track = 0;
+                            var levels = filePath == null ? null : await Task.Run(() => Functions.GetOrCreateWaveform(filePath, track));
                             if (levels == null || levels.Length == 0) {
                                 await Respond(context, "");
                                 return;
@@ -404,6 +417,46 @@ namespace RePlays.Classes.Utils {
                             var path = new StringBuilder("M0 255");
                             for (int i = 0; i < levels.Length; i++) path.Append($"V{255 - levels[i]}H{i + 1}");
                             await Respond(context, $"<svg width=\"100%\" height=\"100%\" viewBox=\"0 0 {levels.Length} 255\" preserveAspectRatio=\"none\" fill=\"currentColor\"><path d=\"{path}V255Z\" /></svg>");
+                        });
+
+                        // One audio track of a video on its own, which the editor plays in place of the
+                        // video's sound while levels are changed. The first request waits on ffmpeg.
+                        routes.MapGet("videos/audio", async context => {
+                            var filePath = ResolveVideo(context.Request.Query["video"]);
+                            string audioPath = null;
+                            if (filePath != null && int.TryParse(context.Request.Query["track"], out var track) && track >= 0 && track <= 5) {
+                                audioPath = await Task.Run(() => Functions.GetOrCreateAudioTrack(filePath, track));
+                            }
+                            if (audioPath == null) {
+                                context.Response.StatusCode = StatusCodes.Status404NotFound;
+                                return;
+                            }
+                            // seeking asks for a part of the file: "bytes=first-" or "bytes=first-last"
+                            await using var audio = new FileStream(audioPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                            long first = 0, last = audio.Length - 1;
+                            var range = context.Request.Headers["Range"].ToString();
+                            if (range.StartsWith("bytes=") && range[6..].Split('-') is [var from, var to] && long.TryParse(from, out var asked) && asked <= last) {
+                                first = asked;
+                                if (long.TryParse(to, out var end) && end >= first && end < last) last = end;
+                                context.Response.StatusCode = StatusCodes.Status206PartialContent;
+                                context.Response.Headers["Content-Range"] = $"bytes {first}-{last}/{audio.Length}";
+                            }
+                            context.Response.ContentType = "audio/mp4";
+                            context.Response.Headers["Accept-Ranges"] = "bytes";
+                            context.Response.ContentLength = last - first + 1;
+                            audio.Position = first;
+                            var buffer = new byte[81920];
+                            try {
+                                for (long left = last - first + 1; left > 0;) {
+                                    int read = await audio.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, left)), context.RequestAborted);
+                                    if (read == 0) break;
+                                    await context.Response.Body.WriteAsync(buffer.AsMemory(0, read), context.RequestAborted);
+                                    left -= read;
+                                }
+                            }
+                            catch (OperationCanceledException) {
+                                // the player went on to another part of the file
+                            }
                         });
 
                         routes.MapPost("videos/bookmarks", async context => {

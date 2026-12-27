@@ -91,6 +91,16 @@ namespace RePlays.Utils {
         public float duration { get; set; }
     }
 
+    /// <summary> A stretch of one audio track of a video that a clip plays at another level. </summary>
+    public class AudioSection {
+        // which audio track of the video, counted from 0 (the mix of the others)
+        public int track { get; set; }
+        public float start { get; set; }
+        public float duration { get; set; }
+        // 0 is silent and 1 is as recorded
+        public float level { get; set; }
+    }
+
     // Settings Objects
     public class GeneralSettings {
         private bool _launchStartup = true;
