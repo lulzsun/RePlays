@@ -908,6 +908,7 @@ namespace RePlays.Utils {
 
         // automatic is set by storage cleanup, which has its own recycle bin setting
         public static void DeleteVideo(string filePath, bool automatic = false) {
+            OpenVideos.Release(filePath);
             var metaPath = Path.Join(Path.GetDirectoryName(filePath), ".thumbs/");
             string[] metaFileExtensions = new string[] { ".png", ".jpg", ".webp", ".metadata", ".waveform", ".waveform?", ".track?.m4a" };
             // a picture that was put in the folder by hand has no .thumbs beside it

@@ -299,6 +299,8 @@ namespace RePlays.Services {
             }
             IntegrationService.Shutdown();
             BookmarkService.SaveBookmarks(videoPath);
+            // the video just recorded is the likeliest to be watched, and is cheap to hold while fresh
+            OpenVideos.Keep(videoPath, 120);
             // made now, so that it is there by the time the video is watched
             _ = Task.Run(() => {
                 // the files of its audio tracks first, where the recording did not write them itself,

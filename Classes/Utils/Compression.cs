@@ -208,6 +208,7 @@ namespace RePlays.Utils {
             }
 
             try {
+                OpenVideos.Release(filePathOriginal);
                 File.Delete(filePathOriginal);
                 File.Move(filePathCompressed, filePathOriginal);
             }

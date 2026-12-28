@@ -128,6 +128,18 @@ namespace RePlays.Classes.Utils {
                         await next();
                     });
 
+                    // A video that is asked for is held open for a while (see OpenVideos), as a player
+                    // asks for it part by part
+                    app.Use(async (context, next) => {
+                        var path = context.Request.Path.Value ?? "";
+                        if (new[] { ".mp4", ".mkv", ".mov", ".flv" }.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase)) {
+                            var playsFolder = Path.GetFullPath(Functions.GetPlaysFolder());
+                            var filePath = Path.GetFullPath(Path.Join(playsFolder, path));
+                            if (!Path.GetRelativePath(playsFolder, filePath).StartsWith("..")) OpenVideos.Keep(filePath);
+                        }
+                        await next();
+                    });
+
                     // Serve videos
                     app.UseStaticFiles(new StaticFileOptions {
                         ServeUnknownFileTypes = true,
