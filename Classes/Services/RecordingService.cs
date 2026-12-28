@@ -301,9 +301,14 @@ namespace RePlays.Services {
             BookmarkService.SaveBookmarks(videoPath);
             // made now, so that it is there by the time the video is watched
             _ = Task.Run(() => {
+                // the files of its audio tracks first, where the recording did not write them itself,
+                // as their waveforms are made from them
+                if (SettingsService.Settings.captureSettings.separateAudioTracks) {
+                    Functions.CreateAudioTrackFiles(videoPath);
+                    int tracks = Functions.GetAudioTracks(videoPath).Count;
+                    for (int track = 1; track < tracks; track++) Functions.GetOrCreateWaveform(videoPath, track);
+                }
                 Functions.GetOrCreateWaveform(videoPath);
-                // the files of its audio tracks too, where the recording did not write them itself
-                if (SettingsService.Settings.captureSettings.separateAudioTracks) Functions.CreateAudioTrackFiles(videoPath);
             });
         }
 

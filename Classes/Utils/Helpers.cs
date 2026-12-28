@@ -618,6 +618,10 @@ namespace RePlays.Utils {
                     if (File.Exists(waveformPath)) return File.ReadAllBytes(waveformPath);
                     if (!File.Exists(videoPath) || IsBeingRecorded(videoPath)) return null;
 
+                    // a track that has a file of its own is read from there, which is far less to go through
+                    string trackPath = track > 0 ? GetAudioTrackPath(videoPath, track) : null;
+                    bool fromTrack = trackPath != null && File.Exists(trackPath);
+
                     const int sampleRate = 8000;
                     var process = new Process {
                         StartInfo = new ProcessStartInfo {
@@ -625,7 +629,7 @@ namespace RePlays.Utils {
                             RedirectStandardOutput = true,
                             UseShellExecute = false,
                             FileName = Path.Join(GetFFmpegFolder(), "ffmpeg"),
-                            Arguments = $"-v error -nostdin -i \"{videoPath}\" -map 0:a:{track} -ac 1 -ar {sampleRate} -f s16le -",
+                            Arguments = $"-v error -nostdin -i \"{(fromTrack ? trackPath : videoPath)}\" -map 0:a:{(fromTrack ? 0 : track)} -ac 1 -ar {sampleRate} -f s16le -",
                         }
                     };
                     process.Start();
@@ -674,6 +678,11 @@ namespace RePlays.Utils {
                     tracks.Add(comma < 0 || comma == line.Length - 1 ? null : line[(comma + 1)..]);
                 }
                 process.WaitForExit();
+                // mp4 keeps no titles, so the recorder notes them in the metadata as well
+                var noted = tracks.Contains(null) ? GetMetadata(videoPath)?.audioTracks : null;
+                if (noted?.Count == tracks.Count) {
+                    for (int i = 0; i < tracks.Count; i++) tracks[i] ??= noted[i];
+                }
             }
             catch (Exception ex) {
                 Logger.WriteLine($"Failed to read the audio tracks of {videoPath}, details: {ex.Message}");

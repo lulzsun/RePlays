@@ -60,6 +60,9 @@ namespace RePlays.Utils {
         public GameHistory gameHistory { get; set; }
         // bookmark times are in seconds from the start of the video
         public List<Bookmark> bookmarks { get; set; }
+        // the titles of the audio tracks, for the formats that do not keep them (mp4)
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<string> audioTracks { get; set; }
 
         public VideoMetadata() {
             gameHistory = new GameHistory();

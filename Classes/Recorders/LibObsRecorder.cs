@@ -22,6 +22,8 @@ namespace RePlays.Recorders {
         static IntPtr output = IntPtr.Zero;
         // one per audio track that is also written to a file of its own while recording
         readonly List<IntPtr> audioTrackOutputs = new();
+        // the titles of the audio encoders, in their order
+        readonly List<string> audioTrackTitles = new();
         static Rect windowSize;
 
         private static CaptureSettings captureSettings => SettingsService.Settings.captureSettings;
@@ -298,6 +300,7 @@ namespace RePlays.Recorders {
             Logger.WriteLine($"Preparing to create libobs output [{bnum_allocs()}]...");
 
             audioEncoders.TryAdd("combined", obs_audio_encoder_create(audioEncoderId, "combined", IntPtr.Zero, 0, IntPtr.Zero));
+            audioTrackTitles.Add("combined");
             obs_encoder_set_audio(audioEncoders["combined"], obs_get_audio());
 #if WINDOWS
             var game = new AudioApplication(session.GameTitle, recordWindow);
@@ -339,6 +342,17 @@ namespace RePlays.Recorders {
             foreach (var trackOutput in audioTrackOutputs) {
                 if (!obs_output_start(trackOutput))
                     Logger.WriteLine($"[Warning] An audio track's file could not be started: '{obs_output_get_last_error(trackOutput)}'");
+            }
+
+            // noted beside the video, as mp4 does not keep the titles of its tracks
+            if (audioTrackTitles.Count > 1 && !captureSettings.useReplayBuffer) {
+                var titles = audioTrackTitles.ToList();
+                try {
+                    Functions.UpdateMetadata(session.VideoSavePath, metadata => metadata.audioTracks = titles);
+                }
+                catch (Exception ex) {
+                    Logger.WriteLine($"Failed to note the audio track titles, details: {ex.Message}");
+                }
             }
 
             Logger.WriteLine($"LibObs started recording [{session.Pid}] [{session.GameTitle}] [{recordWindow}]");
@@ -643,7 +657,8 @@ namespace RePlays.Recorders {
             }
             obs_source_set_audio_mixers(source, 1 | (uint)(1 << Math.Min(audioSources.Count, 5)));
             if (audioSources.Count <= 5) {
-                audioEncoders.TryAdd(id, obs_audio_encoder_create(audioEncoderId, label, IntPtr.Zero, (UIntPtr)(audioSources.Count), IntPtr.Zero));
+                if (audioEncoders.TryAdd(id, obs_audio_encoder_create(audioEncoderId, label, IntPtr.Zero, (UIntPtr)(audioSources.Count), IntPtr.Zero)))
+                    audioTrackTitles.Add(label);
                 obs_encoder_set_audio(audioEncoders[id], obs_get_audio());
             }
             else
@@ -1104,6 +1119,7 @@ namespace RePlays.Recorders {
                 obs_encoder_release(encoder.Value);
             }
             audioEncoders.Clear();
+            audioTrackTitles.Clear();
             Logger.WriteLine("Released Encoders.");
         }
 
