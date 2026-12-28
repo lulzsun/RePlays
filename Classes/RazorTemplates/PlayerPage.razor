@@ -63,6 +63,9 @@
                    ontimeupdate="handleVideoPlaying()" onloadedmetadata="handleVideoPlaying()"
                    onplay="playerElement.dataset.playing = '';"
                    onpause="delete playerElement.dataset.playing; stopClips();"></video>
+            @* Shows while the video waits on its file (see updateBuffering), though not for a wait
+               too short to notice *@
+            <span class="loading loading-spinner loading-lg absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-30 text-white pointer-events-none opacity-0 transition-opacity group-data-[buffering]:opacity-100 group-data-[buffering]:delay-300"></span>
             @* What a phone held on its side gets in place of everything else on the page (see
                extras.css), for watching only: a tap on the left or the right skips 5 seconds, one in
                the middle plays or pauses, and each shows these for a moment (showOverlay). *@

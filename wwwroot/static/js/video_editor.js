@@ -94,6 +94,7 @@ const cleanUp = function () {
   document.getElementById('videoOptionsElement').replaceChildren();
   delete playerElement.dataset.clips;
   delete playerElement.dataset.overlay;
+  delete playerElement.dataset.buffering;
   contextMenuElement.classList.add('hidden');
 
   videoPath = '';
@@ -105,6 +106,19 @@ const cleanUp = function () {
 const secondsToHHMMSS = function (seconds) {
   const time = new Date((seconds || 0) * 1000).toISOString();
   return seconds >= 3600 ? time.substr(11, 8).replace(/^0+/, '') : time.substr(14, 5);
+}
+
+// Whether the video is waiting on its file: opening it, seeking in it, or having played past what
+// has loaded. The spinner over the video shows by this.
+const updateBuffering = function () {
+  const waiting = videoElement.hasAttribute('src') && videoElement.error === null &&
+    (videoElement.seeking || videoElement.readyState < 2 ||
+      (videoElement.readyState < 3 && !videoElement.paused && !videoElement.ended));
+  if (waiting) playerElement.dataset.buffering = '';
+  else delete playerElement.dataset.buffering;
+}
+for (const type of ['loadstart', 'loadeddata', 'waiting', 'seeking', 'seeked', 'canplay', 'playing', 'pause', 'ended', 'error', 'emptied']) {
+  videoElement.addEventListener(type, updateBuffering);
 }
 
 const handleVideoPlaying = function () {
