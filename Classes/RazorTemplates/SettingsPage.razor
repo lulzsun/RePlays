@@ -58,4 +58,20 @@
             </div>
         </div>
     </div>
+    @* A pad cannot type, so OK on a number field opens this sheet over it instead (see stepperOpened
+       in index.js): − and + step the value, as do up and down, and closing it saves. *@
+    <dialog id="stepper" class="modal modal-bottom" onclick="if (event.target === this) this.close();" onclose="stepperClosed();"
+            onkeydown="if (event.key === 'ArrowUp' || event.key === 'ArrowDown') { stepperControl(event.key === 'ArrowUp' ? 'up' : 'down'); event.preventDefault(); event.stopPropagation(); }">
+        <div class="modal-box flex flex-col rounded-none px-6 pt-0 pb-6">
+            <h3 class="shrink-0 py-4 text-lg border-b border-base-content/20"></h3>
+            <div class="flex items-center justify-center gap-6 pt-6">
+                <button type="button" class="btn btn-circle text-xl focusable" onclick="stepperStep(-1);">&minus;</button>
+                <span class="flex items-baseline justify-center gap-2 min-w-40">
+                    <output class="text-3xl tabular-nums"></output>
+                    <span class="text-sm opacity-70"></span>
+                </span>
+                <button type="button" class="btn btn-circle text-xl focusable" onclick="stepperStep(1);">+</button>
+            </div>
+        </div>
+    </dialog>
 </div>

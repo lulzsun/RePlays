@@ -87,7 +87,7 @@ const Gamepad = {
   // A direction moves the focus, except in the player, which has nothing to move it between and
   // seeks or turns the volume instead (see playerControl in video_editor.js).
   move: function (direction) {
-    if (!photoControl(direction) && !playerControl(direction)) SpatialNavigation.move(direction);
+    if (!stepperControl(direction) && !photoControl(direction) && !playerControl(direction)) SpatialNavigation.move(direction);
   },
 
   buttonPressed: function (buttonIndex) {
@@ -142,7 +142,8 @@ const Gamepad = {
       case 0:
         // confirm: activate whatever is focused, the same way Enter/Space does on a keyboard
         console.log(`Button A pressed`);
-        if (document.activeElement !== null) document.activeElement.click();
+        // a number field has nothing to activate, and a pad cannot type in it: it gets a stepper
+        if (document.activeElement !== null && !stepperOpened(document.activeElement)) document.activeElement.click();
         break;
       case 1:
         // cancel: the pad's counterpart to Escape

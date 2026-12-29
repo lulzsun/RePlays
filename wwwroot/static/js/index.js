@@ -288,6 +288,73 @@ function dropdownItemPicked(item) {
   dropdown.querySelector('summary').focus();
 }
 
+// The number field the stepper sheet is up for, what it held when the sheet opened, and how long
+// a direction has been held for.
+const stepper = { input: null, initial: '', last: 0, streak: 0 };
+
+// OK on a number field, from a pad, which cannot type: the sheet steps its value instead. Says
+// whether there was such a field to open it for.
+function stepperOpened(input) {
+  const sheet = document.getElementById('stepper');
+  if (sheet === null || !(input instanceof HTMLInputElement) || input.type !== 'number') return false;
+
+  stepper.input = input;
+  stepper.initial = input.value;
+  sheet.querySelector('h3').textContent = input.closest('.label')?.querySelector('.label-text')?.textContent ?? '';
+  sheet.querySelector('output + span').textContent = input.nextElementSibling?.textContent ?? '';
+  stepperShown();
+  sheet.showModal();
+  sheet.querySelector('button:last-of-type').focus();
+  return true;
+}
+
+// an empty field shows what it stands for, which is its placeholder (no limit)
+function stepperShown() {
+  const sheet = document.getElementById('stepper');
+  const empty = stepper.input.value === '';
+  sheet.querySelector('output').textContent = empty ? stepper.input.placeholder : stepper.input.value;
+  sheet.querySelector('output + span').hidden = empty;
+}
+
+// Steps the field within its limits. Below its minimum a field that may be empty becomes so.
+function stepperStep(delta) {
+  const input = stepper.input;
+  const min = input.min === '' ? -Infinity : Number(input.min);
+  const max = input.max === '' ? Infinity : Number(input.max);
+  let value;
+
+  if (input.value === '') {
+    if (delta < 0) return;
+    value = Number.isFinite(min) ? min : 0;
+  }
+  // a held direction goes by tens, from one round number to the next
+  else if (Math.abs(delta) > 1) value = delta > 0 ? Math.floor(Number(input.value) / delta + 1) * delta : Math.ceil(Number(input.value) / -delta - 1) * -delta;
+  else value = Number(input.value) + delta;
+
+  if (value < min) value = input.placeholder !== '' ? '' : min;
+  input.value = value === '' ? '' : Math.min(value, max);
+  stepperShown();
+}
+
+// Up and down step the field while the sheet is up, faster once held. Says whether it took the direction.
+function stepperControl(direction) {
+  if (document.getElementById('stepper')?.open !== true || (direction !== 'up' && direction !== 'down')) return false;
+
+  // a stick reports every poll, which is twice as often as a held button repeats
+  const now = performance.now();
+  if (now - stepper.last < 90) return true;
+  stepper.streak = now - stepper.last < 250 ? stepper.streak + 1 : 0;
+  stepper.last = now;
+  stepperStep((direction === 'up' ? 1 : -1) * (stepper.streak >= 15 ? 10 : 1));
+  return true;
+}
+
+// the field saves on change like one that was typed in, once for all the steps
+function stepperClosed() {
+  if (stepper.input !== null && stepper.input.value !== stepper.initial && stepper.input.isConnected) htmx.trigger(stepper.input, 'change');
+  stepper.input = null;
+}
+
 // The label of a Dropdown shows the entry that was picked. It takes the entry's key along with
 // its text, as a label is translated from its key again whenever the language changes; an entry
 // without one is shown as it is, which is also what translating its text comes to.
