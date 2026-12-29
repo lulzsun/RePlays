@@ -58,20 +58,21 @@
             </div>
         </div>
     </div>
-    @* A pad cannot type, so OK on a number field opens this sheet over it instead (see stepperOpened
-       in index.js): − and + step the value, as do up and down, and closing it saves. *@
+    @* A pad cannot type, so OK on a number field or a slider opens this sheet over it instead (see stepperOpened
+       in index.js): the directions step the value, OK saves it and Back leaves it as it was. The
+       value is the one thing in it to have the focus, so OK lands on it. *@
     <dialog id="stepper" class="modal modal-bottom" onclick="if (event.target === this) this.close();" onclose="stepperClosed();"
-            onkeydown="if (event.key === 'ArrowUp' || event.key === 'ArrowDown') { stepperControl(event.key === 'ArrowUp' ? 'up' : 'down'); event.preventDefault(); event.stopPropagation(); }">
+            onkeydown="if (event.key.startsWith('Arrow')) { stepperControl(event.key.slice(5).toLowerCase()); event.preventDefault(); event.stopPropagation(); }">
         <div class="modal-box flex flex-col rounded-none px-6 pt-0 pb-6">
             <h3 class="shrink-0 py-4 text-lg border-b border-base-content/20"></h3>
-            <div class="flex items-center justify-center gap-6 pt-6">
-                <button type="button" class="btn btn-circle text-xl focusable" onclick="stepperStep(-1);">&minus;</button>
+            <button type="button" class="btn btn-ghost self-center h-auto mt-6 px-6 py-3 gap-6 font-normal focusable" onclick="this.closest('dialog').close('ok');">
+                <span class="text-xl opacity-60">&minus;</span>
                 <span class="flex items-baseline justify-center gap-2 min-w-40">
                     <output class="text-3xl tabular-nums"></output>
                     <span class="text-sm opacity-70"></span>
                 </span>
-                <button type="button" class="btn btn-circle text-xl focusable" onclick="stepperStep(1);">+</button>
-            </div>
+                <span class="text-xl opacity-60">+</span>
+            </button>
         </div>
     </dialog>
 </div>

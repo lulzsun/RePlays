@@ -288,23 +288,27 @@ function dropdownItemPicked(item) {
   dropdown.querySelector('summary').focus();
 }
 
-// The number field the stepper sheet is up for, what it held when the sheet opened, and how long
-// a direction has been held for.
-const stepper = { input: null, initial: '', last: 0, streak: 0 };
+// The field the stepper sheet is up for, what it held when the sheet opened, and which way and
+// for how long a direction has been held.
+const stepper = { input: null, initial: '', last: 0, streak: 0, sign: 0 };
 
-// OK on a number field, from a pad, which cannot type: the sheet steps its value instead. Says
-// whether there was such a field to open it for.
+// OK on a number field or a slider of the settings, from a pad, which cannot type and whose
+// directions move the focus: the sheet steps its value instead. Says whether there was such a
+// field to open it for.
 function stepperOpened(input) {
   const sheet = document.getElementById('stepper');
-  if (sheet === null || !(input instanceof HTMLInputElement) || input.type !== 'number') return false;
+  if (sheet === null || !(input instanceof HTMLInputElement) || (input.type !== 'number' && input.type !== 'range')) return false;
+  if (input.closest('#settings-dialog') === null) return false;
 
   stepper.input = input;
   stepper.initial = input.value;
-  sheet.querySelector('h3').textContent = input.closest('.label')?.querySelector('.label-text')?.textContent ?? '';
-  sheet.querySelector('output + span').textContent = input.nextElementSibling?.textContent ?? '';
+  sheet.querySelector('h3').textContent = (input.closest('.label') ?? input.parentElement).querySelector('.label-text')?.textContent ?? '';
+  // a field has its unit beside it; a slider, which has its value there, names it
+  sheet.querySelector('output + span').textContent = input.dataset.unit ?? input.nextElementSibling?.textContent ?? '';
   stepperShown();
+  sheet.returnValue = '';
   sheet.showModal();
-  sheet.querySelector('button:last-of-type').focus();
+  sheet.querySelector('button').focus();
   return true;
 }
 
@@ -333,26 +337,37 @@ function stepperStep(delta) {
 
   if (value < min) value = input.placeholder !== '' ? '' : min;
   input.value = value === '' ? '' : Math.min(value, max);
+  // a slider shows its value beside itself, which follows it by this
+  input.dispatchEvent(new Event('input', { bubbles: true }));
   stepperShown();
 }
 
-// Up and down step the field while the sheet is up, faster once held. Says whether it took the direction.
+// The directions step the field while the sheet is up, up and right for more, and faster once
+// held. Says whether it took the direction.
 function stepperControl(direction) {
-  if (document.getElementById('stepper')?.open !== true || (direction !== 'up' && direction !== 'down')) return false;
+  const sign = { up: 1, right: 1, down: -1, left: -1 }[direction];
+  if (document.getElementById('stepper')?.open !== true || sign === undefined) return false;
 
   // a stick reports every poll, which is twice as often as a held button repeats
   const now = performance.now();
   if (now - stepper.last < 90) return true;
-  stepper.streak = now - stepper.last < 250 ? stepper.streak + 1 : 0;
+  stepper.streak = now - stepper.last < 250 && sign === stepper.sign ? stepper.streak + 1 : 0;
   stepper.last = now;
-  stepperStep((direction === 'up' ? 1 : -1) * (stepper.streak >= 15 ? 10 : 1));
+  stepper.sign = sign;
+  stepperStep(sign * (stepper.streak >= 15 ? 10 : 1));
   return true;
 }
 
-// the field saves on change like one that was typed in, once for all the steps
+// OK saves the field on change like one that was typed in, once for all the steps. Anything else
+// that closes the sheet is Back, which puts the field back as it was.
 function stepperClosed() {
-  if (stepper.input !== null && stepper.input.value !== stepper.initial && stepper.input.isConnected) htmx.trigger(stepper.input, 'change');
+  const input = stepper.input;
   stepper.input = null;
+  if (input === null || !input.isConnected || input.value === stepper.initial) return;
+
+  if (document.getElementById('stepper').returnValue === 'ok') return htmx.trigger(input, 'change');
+  input.value = stepper.initial;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
 // The label of a Dropdown shows the entry that was picked. It takes the entry's key along with
