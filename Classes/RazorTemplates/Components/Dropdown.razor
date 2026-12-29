@@ -54,14 +54,21 @@
 	var summaryId = (id ?? name) == null ? null : $"{id ?? name}-summary";
 }
 
-<div class="label focus-ring">
-	<span class="label-text font-semibold" hx-t="@label" hx-ext="i18n"></span>
+<div class="label focus-ring @(label == null ? "" : "gap-4")">
+	@* the hint sits in the row, so it wraps short of the button and the focus ring goes around both *@
+	<span class="flex flex-col gap-0.5 min-w-0">
+		<span class="label-text font-semibold" hx-t="@label" hx-ext="i18n"></span>
+		@if (hint != null) {
+			@* pre-line: some hints are short lists, one entry to a line *@
+			<span class="label-text text-xs whitespace-pre-line" hx-t="@hint" hx-ext="i18n"></span>
+		}
+	</span>
 	@* <details> is what keeps the menu shut until the user confirms: the browser toggles it on
 	   click/Enter/Space over the summary, so nothing scripted opens or closes it. The one handler
 	   is for clicking away, which native <details> does not treat as a dismissal. The check is
 	   deferred because spatial navigation blurs before it focuses, and that intermediate state
 	   (relatedTarget null, activeElement body) is not the user leaving the dropdown. *@
-	<details class="dropdown @(align == "start" ? "" : "dropdown-end") dropdown-bottom"
+	<details class="dropdown shrink-0 @(align == "start" ? "" : "dropdown-end") dropdown-bottom"
 			 onfocusout="setTimeout(() => { if (!this.contains(document.activeElement)) this.open = false; });">
 		@* The select is the value store and the htmx sender, which the menu and the sheet write to.
 		   It is out of sight, except in a native dropdown from lg up, where it covers the summary
@@ -131,11 +138,3 @@
 		</div>
 	</dialog>
 </div>
-@if(hint != null) {
-	@* block: inside a container that is not a flex column the label would be inline, which drops
-	   its margin and indents only the first line of a hint *@
-	<label class="block px-1 pb-1 -mt-4" style="z-index: -1;">
-		@* pre-line: some hints are short lists, one entry to a line *@
-		<span class="label-text text-xs whitespace-pre-line" hx-t="@hint" hx-ext="i18n" />
-	</label>
-}

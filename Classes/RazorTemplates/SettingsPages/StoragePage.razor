@@ -21,18 +21,18 @@
 	// a limit of -1 is no limit, which shows as an empty field
 	RenderFragment Limit(string name, string label, string hint, string suffix, int value) =>
 		@<text>
-			<label class="label cursor-pointer">
-				<span class="label-text font-semibold" hx-t="@label" hx-ext="i18n" />
-				<label class="input input-xs input-bordered flex items-center gap-2">
+			<label class="label cursor-pointer gap-4">
+				<span class="flex flex-col gap-0.5 min-w-0">
+					<span class="label-text font-semibold" hx-t="@label" hx-ext="i18n" />
+					<span class="label-text text-xs" hx-t="@hint" hx-ext="i18n" />
+				</span>
+				<label class="input input-xs input-bordered flex shrink-0 items-center gap-2">
 					<input id="@($"sett-storage-{name}")" name="@name" type="number" min="1" value="@(value > 0 ? value.ToString() : "")"
 						   class="grow w-20 focusable bg-transparent"
 						   hx-put="/settings/storage" hx-trigger="change" hx-swap="none"
 						   hx-t-placeholder="settings.storage.noLimit" hx-ext="i18n" />
 					<span class="text-xs" hx-t="@suffix" hx-ext="i18n" />
 				</label>
-			</label>
-			<label class="px-1 pb-1 -mt-4" style="z-index: -1;">
-				<span class="label-text text-xs" hx-t="@hint" hx-ext="i18n" />
 			</label>
 		</text>;
 }

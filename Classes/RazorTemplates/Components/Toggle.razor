@@ -27,8 +27,14 @@
 	var toggleId = name == null ? null : $"{name}-toggle";
 }
 
-<label class="label cursor-pointer focus-ring">
-	<span class="label-text font-semibold" hx-t="@label" hx-ext="i18n" />
+<label class="label cursor-pointer focus-ring gap-4">
+	@* the hint sits in the row, so it wraps short of the toggle and the focus ring goes around both *@
+	<span class="flex flex-col gap-0.5 min-w-0">
+		<span class="label-text font-semibold" hx-t="@label" hx-ext="i18n" />
+		@if (hint != null) {
+			<span class="label-text text-xs" hx-t="@hint" hx-ext="i18n" />
+		}
+	</span>
 	<input type="hidden" role="checkbox" name="@name" value="@value.ToString().ToLower()" hx-put="@hx_put" hx-trigger="change" hx-swap="none" />
 	@if(value) {
 		<input id="@toggleId" type="checkbox" class="toggle focusable focus-ring-source" onchange="const el = this.previousElementSibling;el.value = this.checked;htmx.trigger(el,'change');" checked />
@@ -36,9 +42,3 @@
 		<input id="@toggleId" type="checkbox" class="toggle focusable focus-ring-source" onchange="const el = this.previousElementSibling;el.value = this.checked;htmx.trigger(el,'change');" />
 	}
 </label>
-@if (hint != null)
-{
-	<label class="px-1 pb-1 -mt-4" style="z-index: -1;">
-		<span class="label-text text-xs" hx-t="@hint" hx-ext="i18n" />
-	</label>
-}

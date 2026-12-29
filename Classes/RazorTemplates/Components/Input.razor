@@ -29,9 +29,15 @@
 	public string hx_put { get; set; } = "/settings";
 }
 
-<label class="label cursor-pointer">
-	<span class="label-text font-semibold" hx-t="@label" hx-ext="i18n" />
-	<label class="input input-xs input-bordered flex items-center gap-2">
+<label class="label cursor-pointer gap-4">
+	@* the hint sits in the row, so it wraps short of the field *@
+	<span class="flex flex-col gap-0.5 min-w-0">
+		<span class="label-text font-semibold" hx-t="@label" hx-ext="i18n" />
+		@if (hint != null) {
+			<span class="label-text text-xs" hx-t="@hint" hx-ext="i18n" />
+		}
+	</span>
+	<label class="input input-xs input-bordered flex shrink-0 items-center gap-2">
 		@* an empty field would fail to deserialize server side, so restore the last known good value *@
 		<input id="@(id ?? name)" name="@name" type="@type" min="@min" max="@max" value="@value"
 			   class="grow w-14 focusable bg-transparent"
@@ -42,8 +48,3 @@
 		}
 	</label>
 </label>
-@if (hint != null) {
-	<label class="px-1 pb-1 -mt-4" style="z-index: -1;">
-		<span class="label-text text-xs" hx-t="@hint" hx-ext="i18n" />
-	</label>
-}
