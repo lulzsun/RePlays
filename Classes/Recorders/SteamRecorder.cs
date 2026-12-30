@@ -7,9 +7,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using System.Threading.Tasks;
-using System.Xml;
 
 namespace RePlays.Recorders {
     /// <summary>
@@ -90,14 +88,8 @@ namespace RePlays.Recorders {
             // recording, for where its folder cannot be read
             string clip = Json(stopped.clipId);
             string path = session.VideoSavePath;
-            var kept = await Remux(FindClip(stopped.clipId, stopped.folder), path);
-            bool saved = kept != null;
-            if (saved) {
-                // what was left out moves everything after it
-                stopped.durationMs = kept.Sum(piece => piece.Duration) * 1000;
-                BookmarkService.Retime(time => Retime(kept, time));
-            }
-            else {
+            bool saved = await Remux(FindClip(stopped.clipId, stopped.folder), path);
+            if (!saved) {
                 Logger.WriteLine($"Could not read {stopped.clipId} (in {stopped.folder}?), asking Steam to write it");
                 var export = await Call($"exportClip({clip}, {Json(path)})");
                 var deadline = DateTime.Now.AddHours(2);
@@ -187,84 +179,45 @@ namespace RePlays.Recorders {
             return null;
         }
 
-        /// <summary>A stretch of a clip that Steam recorded at one picture size.</summary>
-        record Piece(string Manifest, int Width, int Height, double Start, double Duration, double NewStart = 0);
-
-        /// <summary>The pieces of a clip in the order they were recorded, or null when they cannot be told.</summary>
-        static List<Piece> ReadPieces(string folder) {
-            var manifests = Directory.GetFiles(Path.Join(folder, "video"), "session.mpd", SearchOption.AllDirectories);
-            // their folders are named after when they began
-            Array.Sort(manifests, StringComparer.Ordinal);
-            List<Piece> pieces = [];
-            double start = 0;
-            foreach (var manifest in manifests) {
-                string text = File.ReadAllText(manifest);
-                var duration = Regex.Match(text, "mediaPresentationDuration=\"([^\"]+)\"");
-                var size = Regex.Match(text, "<Representation[^>]*\\bwidth=\"(\\d+)\"[^>]*\\bheight=\"(\\d+)\"");
-                if (!duration.Success || !size.Success) return null;
-                double seconds = XmlConvert.ToTimeSpan(duration.Groups[1].Value).TotalSeconds;
-                pieces.Add(new Piece(manifest, int.Parse(size.Groups[1].Value), int.Parse(size.Groups[2].Value), start, seconds));
-                start += seconds;
-            }
-            return pieces;
-        }
-
         /// <summary>
-        /// Writes a clip as a video, without encoding it again, and gives the pieces it is made of.
-        /// Steam starts a new piece whenever the picture changes size, as when its own interface
-        /// takes the screen from a game of another shape, and a video has one size. Steam's export
-        /// encodes it all again to fit, at a few times the speed of the recording, so only the
-        /// pieces of the size most was recorded at are kept here.
+        /// Writes a clip as a video, without encoding it again. Steam starts a new piece whenever
+        /// the picture changes size, as when a game of another shape than the screen takes it, and
+        /// its own export encodes them all again to fit one size, at a few times the speed of the
+        /// recording. Here they are only put one after the other: the picture then changes size
+        /// partway through the video, which the interface's player follows.
         /// </summary>
-        static async Task<List<Piece>> Remux(string folder, string path) {
+        static async Task<bool> Remux(string folder, string path) {
             string list = null;
             try {
-                if (folder == null || !Directory.Exists(Path.Join(folder, "video"))) return null;
-                var pieces = ReadPieces(folder);
-                if (pieces == null || pieces.Count == 0) return null;
-                var size = pieces.GroupBy(piece => (piece.Width, piece.Height)).MaxBy(group => group.Sum(piece => piece.Duration)).Key;
-                var kept = pieces.Where(piece => (piece.Width, piece.Height) == size).ToList();
-                // a piece of a moment is the picture settling, and too short for ffmpeg to read
-                if (kept.Count > 1) kept.RemoveAll(piece => piece.Duration < 1);
-                double newStart = 0;
-                for (int i = 0; i < kept.Count; i++) {
-                    kept[i] = kept[i] with { NewStart = newStart };
-                    newStart += kept[i].Duration;
-                }
-                if (kept.Count < pieces.Count) Logger.WriteLine($"Keeping {kept.Count} of the clip's {pieces.Count} pieces, those of {size.Width}x{size.Height}: {newStart:0}s of {pieces.Sum(piece => piece.Duration):0}s");
-
+                if (folder == null || !Directory.Exists(Path.Join(folder, "video"))) return false;
+                var pieces = Directory.GetFiles(Path.Join(folder, "video"), "session.mpd", SearchOption.AllDirectories);
+                if (pieces.Length == 0) return false;
+                // their folders are named after when they began
+                Array.Sort(pieces, StringComparer.Ordinal);
                 var ffmpeg = new ProcessStartInfo {
                     FileName = Path.Join(Functions.GetFFmpegFolder(), "ffmpeg"),
                     UseShellExecute = false,
                     CreateNoWindow = true,
                 };
-                string[] input = ["-i", kept[0].Manifest];
-                if (kept.Count > 1) {
+                string[] input = ["-i", pieces[0]];
+                if (pieces.Length > 1) {
+                    Logger.WriteLine($"Joining the clip's {pieces.Length} pieces");
                     list = Path.Join(Path.GetTempPath(), $"replays-{Guid.NewGuid():N}.ffconcat");
-                    File.WriteAllLines(list, kept.Select(piece => $"file '{piece.Manifest.Replace("'", "'\\''")}'").Prepend("ffconcat version 1.0"));
+                    File.WriteAllLines(list, pieces.Select(piece => $"file '{piece.Replace("'", "'\\''")}'").Prepend("ffconcat version 1.0"));
                     input = ["-f", "concat", "-safe", "0", "-i", list];
                 }
                 foreach (var argument in (string[])["-v", "error", "-y", .. input, "-c", "copy", path]) ffmpeg.ArgumentList.Add(argument);
                 using var process = ChildProcesses.Start(ffmpeg);
                 await process.WaitForExitAsync();
-                return process.ExitCode == 0 && File.Exists(path) && new FileInfo(path).Length > 0 ? kept : null;
+                return process.ExitCode == 0 && File.Exists(path) && new FileInfo(path).Length > 0;
             }
             catch (Exception e) {
                 Logger.WriteLine($"Could not put the clip together: {e.Message}");
-                return null;
+                return false;
             }
             finally {
                 if (list != null) File.Delete(list);
             }
-        }
-
-        /// <summary>Where a moment of the recording is in a video made of only some of its pieces.</summary>
-        static double Retime(List<Piece> kept, double time) {
-            foreach (var piece in kept) {
-                if (time < piece.Start) return piece.NewStart;
-                if (time < piece.Start + piece.Duration) return piece.NewStart + time - piece.Start;
-            }
-            return kept[^1].NewStart + kept[^1].Duration;
         }
 
         public override void LostFocus() {

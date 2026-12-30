@@ -37,11 +37,6 @@ namespace RePlays.Services {
             bookmarks.Add(bookmark);
         }
 
-        /// <summary>Moves the bookmarks to where they are in a video that left parts of the recording out.</summary>
-        public static void Retime(Func<double, double> map) {
-            foreach (var bookmark in bookmarks) bookmark.time = map(bookmark.time);
-        }
-
         public static void SaveBookmarks(string videoPath) {
             if (bookmarks.Count == 0) return;
             Logger.WriteLine($"Saving {bookmarks.Count} bookmarks to metadata file");
