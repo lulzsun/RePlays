@@ -189,28 +189,44 @@ async function start(gameId: string, quality?: Quality): Promise<Reply> {
   return { ok: false, error: "Steam answered " + result };
 }
 
-async function stop(gameId: string): Promise<Reply> {
-  const recorder = findService();
-  if (!recorder) return { ok: false, error: "Steam's recorder was not found" };
-  const reply = await recorder.StopRecording({ game_id: gameId });
-  let clip = reply.GetEResult() === OK ? reply.Body().toObject().summary : null;
-  // already ended by the game quitting: the clip follows shortly
-  for (let attempt = 0; !clip?.clip_id && attempt < 20; attempt++) {
-    clip = session?.gameId === gameId ? session.clip : null;
-    if (!clip?.clip_id) await sleep(250);
-  }
+// A clip as RePlays takes it over, which ends the session that waited for it.
+function taken(clip: any): Reply {
   endSession();
-  if (!clip?.clip_id) {
-    restore();
-    return { ok: false, error: "Steam answered " + reply.GetEResult() };
-  }
   const folder = setting(FOLDER_SETTING)?.[0];
   return {
     ok: true,
+    done: true,
     clipId: clip.clip_id,
     folder: folder ? folder + "/clips/" + clip.clip_id : undefined,
     durationMs: Number(clip.duration_ms),
   };
+}
+
+async function stop(gameId: string): Promise<Reply> {
+  const recorder = findService();
+  if (!recorder) return { ok: false, done: true, error: "Steam's recorder was not found" };
+  const reply = await recorder.StopRecording({ game_id: gameId });
+  const clip = reply.GetEResult() === OK ? reply.Body().toObject().summary : null;
+  if (clip?.clip_id) return taken(clip);
+  const error = "Steam answered " + reply.GetEResult();
+  // a game that quit ended its recording itself. Steam announces that clip once it has put it
+  // together, however long that takes: clip() hands it over then
+  if (session?.gameId === gameId) {
+    const folder = setting(FOLDER_SETTING)?.[0];
+    return { ok: false, done: false, folder: folder ? folder + "/clips" : undefined, error };
+  }
+  restore();
+  return { ok: false, done: true, error };
+}
+
+// The clip Steam has announced since stop(), if it has. With "giveUp" it is no longer waited for.
+function clip(gameId: string, giveUp?: boolean): Reply {
+  const waiting = session?.gameId === gameId;
+  if (waiting && session!.clip?.clip_id) return taken(session!.clip);
+  if (waiting && !giveUp) return { ok: false, done: false };
+  if (waiting) endSession();
+  restore();
+  return { ok: false, done: true, error: "Steam announced no clip" };
 }
 
 // Starts writing the clip as an MP4, which takes a while: exportState() says how far it is.
@@ -274,7 +290,7 @@ function clearLeftovers() {
 }
 
 export function installSteamRecorder() {
-  (window as any).RePlaysSteam = { start, stop, exportClip, exportState, finish };
+  (window as any).RePlaysSteam = { start, stop, clip, exportClip, exportState, finish };
   recover();
   watchTimer = setInterval(watch, 5000);
   // a while after a game quits, for RePlays to have taken what it wants of it first
