@@ -259,6 +259,11 @@ namespace RePlays.Services {
                 Logger.WriteLine($"Cannot stop recording, no recording in progress");
                 return;
             }
+            // a recording can take minutes to save, and a second stop would cut that short
+            if (IsStopping) {
+                Logger.WriteLine("Already stopping the recording");
+                return;
+            }
             IsStopping = true;
 
 #if !WINDOWS

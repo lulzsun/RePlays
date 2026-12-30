@@ -531,6 +531,7 @@ namespace RePlays.Classes.Utils {
                             context.Response.ContentType = "application/json";
                             await context.Response.WriteAsync(System.Text.Json.JsonSerializer.Serialize(new {
                                 recording,
+                                saving = recording && RecordingService.IsStopping,
                                 game = recording ? RecordingService.GetCurrentSession().GameTitle : null,
                                 seconds = recording ? RecordingService.GetTotalRecordingTimeInSeconds() : 0,
                             }));

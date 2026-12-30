@@ -23,6 +23,7 @@ interface Status {
 // Mirrors RePlays's recording/status route.
 interface Recording {
   recording: boolean;
+  saving?: boolean;
   game: string | null;
   seconds: number;
 }
@@ -243,11 +244,11 @@ function Content() {
       </PanelSectionRow>
       <PanelSectionRow>
         <Field label="Recording" description={recording?.recording ? recording.game : undefined} focusable={false}>
-          {recording?.recording ? duration(recording.seconds) : "Not recording"}
+          {recording?.saving ? "Saving…" : recording?.recording ? duration(recording.seconds) : "Not recording"}
         </Field>
       </PanelSectionRow>
       <PanelSectionRow>
-        <ButtonItem layout="below" disabled={status === null || starting || switching} onClick={toggle}>
+        <ButtonItem layout="below" disabled={status === null || starting || switching || recording?.saving} onClick={toggle}>
           {recording?.recording ? "Stop recording" : "Start recording"}
         </ButtonItem>
       </PanelSectionRow>

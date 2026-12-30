@@ -22,6 +22,7 @@ namespace RePlays.Recorders {
             public string clipId { get; set; }
             public string folder { get; set; }
             public double durationMs { get; set; }
+            public double progress { get; set; }
             public bool done { get; set; }
         }
 
@@ -89,10 +90,14 @@ namespace RePlays.Recorders {
                 Logger.WriteLine($"Could not read {stopped.clipId} (in {stopped.folder}?), asking Steam to write it");
                 var export = await Call($"exportClip({clip}, {Json(path)})");
                 var deadline = DateTime.Now.AddHours(2);
+                // this takes minutes, so it is shown in place of the recording
+                WebInterface.DestroyToast("Recording");
                 while (export.ok && !export.done && DateTime.Now < deadline) {
+                    WebInterface.DisplayToast("Saving", session.GameTitle, "Saving", "none", (long)(export.progress * 100), 100);
                     await Task.Delay(500);
                     export = await Call($"exportState({clip})");
                 }
+                WebInterface.DestroyToast("Saving");
                 saved = export.ok && export.done && File.Exists(path);
                 if (!saved) Logger.WriteLine($"Steam did not write {stopped.clipId} to {path}: {export.error}");
             }
