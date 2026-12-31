@@ -37,6 +37,7 @@
     // an entry of a sheet, which is what the keyboard and a pad get in place of the control bar
     var entry = "flex w-full items-center justify-between gap-4 px-4 py-3 text-left border-b border-base-content/20 focusable";
     var withClips = "hidden group-data-[clips]:block";
+    var withManyClips = "hidden group-data-[many-clips]:block";
     // a group of the control bar in a phone-sized window: its buttons are taller, for a finger,
     // and share out the width of the line between them
     var phoneGroup = "max-sm:grow max-sm:[&_.btn]:grow max-sm:[&_.btn]:h-10 max-sm:[&_.btn]:px-2 max-sm:[&>details]:grow max-sm:[&_summary]:w-full";
@@ -52,7 +53,8 @@
     </script>
 
     @* data-playing / data-playing-clips follow the video, and the buttons below pick their icon by them;
-       data-clips says that the timeline has clips on it, for what is only of use then.
+       data-clips says that the timeline has clips on it, for what is only of use then, and
+       data-many-clips that it has more than one.
        A control that the mouse clicked gives the keyboard back, so that space and the arrows keep
        meaning play and seek; the menus and the slider are left alone, as they are still in use. *@
     <div id="playerElement" class="group h-full flex flex-col"
@@ -210,6 +212,16 @@
                     </svg>
                     <span class="loading loading-spinner w-4 hidden group-[.htmx-request]:inline-block"></span>
                 </button>
+                @* saves each clip as a file of its own, where the one above joins them into one *@
+                <button class="save-clips btn btn-sm join-item focusable hidden group-data-[many-clips]:inline-flex" hx-post="/videos/clips" hx-swap="none"
+                        hx-vals="js:{video: videoPath, separate: true, clipSegments: JSON.stringify(getClipSegments()), audioSections: JSON.stringify(getAudioSections())}"
+                        hx-indicator="#playerElement" hx-disabled-elt=".save-clips"
+                        hx-t-title="player.clips.saveSeparate" hx-ext="i18n">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="group-[.htmx-request]:hidden" viewBox="0 0 16 16">
+                        <path d="M13 0H6a2 2 0 0 0-2 2 2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2 2 2 0 0 0 2-2V2a2 2 0 0 0-2-2zm0 13V4a2 2 0 0 0-2-2H5a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1zM3 4a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4z" />
+                    </svg>
+                    <span class="loading loading-spinner w-4 hidden group-[.htmx-request]:inline-block"></span>
+                </button>
             </div>
 
             <div class="join @phoneGroup">
@@ -294,7 +306,8 @@
         </template>
 
         @* opened by a right click on a clip, a bookmark or an audio section, which is what Delete
-           then applies to; an audio section has its level to set as well *@
+           then applies to; an audio section has its level to set as well, and a bookmark its lock,
+           which is what keeps it from being dragged along the timeline *@
         <ul id="contextMenuElement" class="menu hidden fixed z-50 w-max p-2 shadow bg-base-200 rounded-box">
             <li id="audioLevelElement" class="hidden">
                 <label class="flex items-center gap-2 active:!bg-transparent active:!text-current">
@@ -305,6 +318,8 @@
                     <span class="w-10 text-right tabular-nums"></span>
                 </label>
             </li>
+            <li id="bookmarkUnlockElement" class="hidden"><button onclick="toggleBookmarkLock();" hx-t="player.bookmarks.unlock" hx-ext="i18n" /></li>
+            <li id="bookmarkLockElement" class="hidden"><button onclick="toggleBookmarkLock();" hx-t="player.bookmarks.lock" hx-ext="i18n" /></li>
             <li><button onclick="deleteContextTarget();" hx-t="player.delete" hx-ext="i18n" /></li>
         </ul>
 
@@ -326,6 +341,12 @@
                                 hx-vals="js:{video: videoPath, clipSegments: JSON.stringify(getClipSegments()), audioSections: JSON.stringify(getAudioSections())}"
                                 hx-indicator="#playerElement" hx-disabled-elt=".save-clips"
                                 hx-t="player.clips.save" hx-ext="i18n" />
+                    </li>
+                    <li class="@withManyClips">
+                        <button type="button" class="save-clips disabled:opacity-50 @entry" hx-post="/videos/clips" hx-swap="none"
+                                hx-vals="js:{video: videoPath, separate: true, clipSegments: JSON.stringify(getClipSegments()), audioSections: JSON.stringify(getAudioSections())}"
+                                hx-indicator="#playerElement" hx-disabled-elt=".save-clips"
+                                hx-t="player.clips.saveSeparate" hx-ext="i18n" />
                     </li>
                     <li>
                         <button type="button" class="@entry" hx-post="/videos/screenshot" hx-swap="none"
@@ -383,10 +404,12 @@ else {
     <div id="bookmarksElement" hx-swap-oob="true" data-fps="@((metadata?.fps ?? 0).ToString(CultureInfo.InvariantCulture))">
         @if (duration > 0) {
             @foreach (var (bookmark, index) in metadata.bookmarks.Select((bookmark, index) => (bookmark, index))) {
-                @* a click seeks to it; the context menu's Delete raises the event that removes it *@
+                @* a click seeks to it; the context menu's Delete raises the event that removes it,
+                   and its Unlock lets the bookmark be dragged to another time (see moveBookmark) *@
                 <div style="z-index: 1; width: 5px; left: @((Math.Clamp(bookmark.time / duration, 0, 1) * 100).ToString("0.####", CultureInfo.InvariantCulture))%;"
                      class="bookmark absolute rounded-lg h-full bg-yellow-400 cursor-pointer" title="@bookmark.title" data-type="@bookmark.type"
-                     onclick="videoElement.currentTime = @bookmark.time.ToString(CultureInfo.InvariantCulture);"
+                     data-index="@index" data-time="@bookmark.time.ToString(CultureInfo.InvariantCulture)"
+                     onclick="videoElement.currentTime = this.dataset.time;"
                      hx-delete="@($"/videos/bookmarks?video={Uri.EscapeDataString(video)}&index={index}")" hx-trigger="delete" hx-swap="none">
                     <svg xmlns="http://www.w3.org/2000/svg" style="margin-left: -5px; margin-top: -18px;" width="15px" height="30px">
                         <path fill="#f9cc14" d="M.91.797h13.149c.504 0 .91.363.91.808v13.086c0 .445-.406.809-.91.809H.91c-.504 0-.91-.364-.91-.809V1.605c0-.445.406-.808.91-.808Z" />

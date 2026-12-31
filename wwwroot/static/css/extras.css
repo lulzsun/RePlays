@@ -362,3 +362,14 @@ html:is([data-decky], [data-input=pad]) body:has(:is(#player-nav, #viewer-nav):c
 #playerElement[data-hidden-bookmarks~="Event"] .bookmark[data-type="Event"] {
     display: none;
 }
+
+/* a bookmark that the context menu has unlocked, which is one that can be dragged */
+#playerElement .bookmark[data-unlocked] {
+    cursor: grab;
+    outline: 2px dashed oklch(var(--bc));
+    outline-offset: 1px;
+}
+
+#playerElement .bookmark[data-unlocked]:active {
+    cursor: grabbing;
+}

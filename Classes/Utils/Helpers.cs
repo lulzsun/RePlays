@@ -950,7 +950,13 @@ namespace RePlays.Utils {
 
         public static string CreateClip(string game, string videoPath, ClipSegment[] clipSegments, int index = 0, int progress = 0, string uuid = null, AudioSection[] audioSections = null) {
             string inputFile = Path.Join(GetPlaysFolder(), videoPath).Replace("\\", "/");
-            string outputFile = Path.Combine(Path.GetDirectoryName(inputFile), DateTime.Now.ToString("yyyy_MM_dd_HH_mm_ss") + "-clp.mp4");
+            // a clip is named by its time, to the second, and several can be made within one
+            string outputFile;
+            var clipTime = DateTime.Now;
+            do {
+                outputFile = Path.Combine(Path.GetDirectoryName(inputFile), clipTime.ToString("yyyy_MM_dd_HH_mm_ss") + "-clp.mp4");
+                clipTime = clipTime.AddSeconds(1);
+            } while (File.Exists(outputFile));
 
             var startInfo = new ProcessStartInfo {
                 CreateNoWindow = true,
@@ -969,7 +975,10 @@ namespace RePlays.Utils {
             string codecArgs = "";
             if (SettingsService.Settings.clipSettings.reEncode) {
                 codecArgs = $"-c:v {SettingsService.Settings.clipSettings.renderCodec}";
-                if (SettingsService.Settings.clipSettings.renderHardware == "GPU") {
+                if (SettingsService.Settings.clipSettings.renderBitrate is uint bitrate) {
+                    codecArgs += $" -b:v {bitrate}M -maxrate {bitrate}M -bufsize {bitrate * 2}M";
+                }
+                else if (SettingsService.Settings.clipSettings.renderHardware == "GPU") {
                     codecArgs += $" -cq:v {SettingsService.Settings.clipSettings.renderQuality}";
                 }
                 else {

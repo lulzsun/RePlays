@@ -16,6 +16,7 @@ let drag = null;           // what the mouse has hold of on the timeline: the se
 let contextTarget = null;  // the clip or bookmark that the context menu was opened on
 let opener = null;         // the card the video was opened from, which gets the focus back
 let audioMix = null;       // the audio tracks playing apart, while sections change their levels
+const unlockedBookmarks = new Set();  // the times of the bookmarks that can be dragged
 
 // Opens a video in the player, or leaves the player when there is none to open. It gets its own
 // entry in the history, so that Back returns to the page it was opened from, unless the history
@@ -93,6 +94,8 @@ const cleanUp = function () {
   document.getElementById('videoActionsElement').replaceChildren();
   document.getElementById('videoOptionsElement').replaceChildren();
   delete playerElement.dataset.clips;
+  delete playerElement.dataset.manyClips;
+  unlockedBookmarks.clear();
   delete playerElement.dataset.overlay;
   delete playerElement.dataset.buffering;
   contextMenuElement.classList.add('hidden');
@@ -248,6 +251,7 @@ const clipsChanged = function () {
 
   // what is only of use with a clip on the timeline shows itself by this
   playerElement.toggleAttribute('data-clips', clips.length > 0);
+  playerElement.toggleAttribute('data-many-clips', clips.length > 1);
   document.getElementById('clipsLabelElement').textContent = clips.length;
 }
 
@@ -325,6 +329,7 @@ const restoreAudioSections = function () {
 
 document.body.addEventListener('htmx:oobAfterSwap', e => {
   if (e.detail.target === audioLanesElement) restoreAudioSections();
+  if (e.detail.target.id === 'bookmarksElement') restoreBookmarkLocks();
 });
 
 // The level menu's slider, which is the context menu's while it is opened on a section.
@@ -356,6 +361,9 @@ const showContextMenu = function (target, x, y) {
     document.querySelector('#audioLevelElement input').value = target.dataset.level;
     document.querySelector('#audioLevelElement span:last-child').textContent = `${target.dataset.level}%`;
   }
+  const bookmark = target.classList.contains('bookmark'), unlocked = 'unlocked' in target.dataset;
+  document.getElementById('bookmarkUnlockElement').classList.toggle('hidden', !bookmark || unlocked);
+  document.getElementById('bookmarkLockElement').classList.toggle('hidden', !bookmark || !unlocked);
   contextMenuElement.classList.remove('hidden');
   // kept on the page, as the timeline is at its bottom
   contextMenuElement.style.left = `${Math.min(x, window.innerWidth - contextMenuElement.offsetWidth - 4)}px`;
@@ -445,6 +453,34 @@ const toggleBookmarkType = function (type) {
   applyBookmarkFilter();
 }
 
+// A bookmark stays where it is until the context menu unlocks it, which lets it be dragged along
+// the timeline until it is locked again. The server renders the bookmarks anew whenever one is
+// added or removed, so the unlocked ones are known by their times and marked again after that.
+const toggleBookmarkLock = function () {
+  contextMenuElement.classList.add('hidden');
+  if (contextTarget === null || !contextTarget.classList.contains('bookmark')) return;
+  const time = Number(contextTarget.dataset.time);
+  if (!unlockedBookmarks.delete(time)) unlockedBookmarks.add(time);
+  restoreBookmarkLocks();
+}
+
+const restoreBookmarkLocks = function () {
+  for (const bookmark of seekWindowElement.querySelectorAll('.bookmark')) {
+    bookmark.toggleAttribute('data-unlocked', unlockedBookmarks.has(Number(bookmark.dataset.time)));
+  }
+}
+
+// Gives a bookmark the time that it was dragged to. It is the video's, so the server is told.
+const moveBookmark = function (bookmark) {
+  const time = (parseFloat(bookmark.style.left) / 100) * videoElement.duration;
+  unlockedBookmarks.delete(Number(bookmark.dataset.time));
+  unlockedBookmarks.add(time);
+  bookmark.dataset.time = time;
+  htmx.ajax('PUT', '/videos/bookmarks', {
+    target: playerElement, swap: 'none', values: { video: videoPath, index: bookmark.dataset.index, time }
+  });
+}
+
 // The clips and bookmarks on the timeline, without the bookmarks that the filter hides.
 const getMarks = function (selector) {
   return [...seekWindowElement.querySelectorAll(selector)].filter(mark => getComputedStyle(mark).display !== 'none');
@@ -487,6 +523,7 @@ const deleteContextTarget = function (target = contextTarget) {
   if (target == null) return;
 
   if (target.classList.contains('bookmark')) {
+    unlockedBookmarks.delete(Number(target.dataset.time));
     // a bookmark is the video's, so the server removes it and answers with the ones left
     htmx.trigger(target, 'delete');
   } else if (target.classList.contains('audio-section')) {
@@ -593,8 +630,11 @@ const handleOnMouseDown = function (e) {
   if (e.button !== 0 || e.target.closest('button') !== null || (!seekWindowElement.contains(e.target) && lane === null)) return;
 
   const clip = e.target.closest('.clip, .audio-section');
+  const bookmark = e.target.closest('.bookmark[data-unlocked]');
   if (e.target === seekBarElement) {
     drag = { seek: true };
+  } else if (bookmark !== null) {
+    if (videoElement.duration) drag = { bookmark, offset: e.clientX - bookmark.getBoundingClientRect().left, moved: false };
   } else if (clip !== null && e.detail === 1) {
     // Only a resize handle is nested inside one of the clip's sides; the sides themselves are the
     // body it is moved by. The clip's other edge is what a resize must not cross.
@@ -614,6 +654,14 @@ const handleOnMouseDown = function (e) {
 const handleOnMouseMove = function (e) {
   if (drag === null) return;
   if (drag.seek) return mouseSeek(e);
+  if (drag.bookmark !== undefined) {
+    // the video goes along, to show what the bookmark would mark
+    const position = timelinePosition(e, drag.offset) / seekWindowElement.clientWidth;
+    drag.bookmark.style.left = `${position * 100}%`;
+    videoElement.currentTime = position * videoElement.duration;
+    drag.moved = true;
+    return;
+  }
 
   const clip = drag.clip, width = seekWindowElement.clientWidth;
   const percent = pixels => `${(pixels / width) * 100}%`;
@@ -631,7 +679,9 @@ const handleOnMouseMove = function (e) {
 }
 
 const handleOnMouseUp = function () {
-  if (drag !== null && drag.clip !== undefined) {
+  if (drag !== null && drag.bookmark !== undefined) {
+    if (drag.moved) moveBookmark(drag.bookmark);
+  } else if (drag !== null && drag.clip !== undefined) {
     if (drag.clip.classList.contains('audio-section')) audioSectionsChanged();
     else clipsChanged();
   }

@@ -16,6 +16,7 @@
 		(quality == 23 ? "23 (Normal Quality)" :
 		(quality == 28 ? "28 (Low Quality)" : quality.ToString()));
 	var frameRates = new List<uint> { 15, 30, 60, 120, 144 };
+	var bitrates = new List<uint> { 1, 2, 4, 6, 8, 10, 15, 20, 30, 50 };
 }
 
 <script>
@@ -24,29 +25,39 @@
 </script>
 
 <div class="flex flex-col h-full">
-	<Toggle name="clipSettings[reEncode]" label="settings.editor.reEncode" value="@settings.reEncode" />
-	@if (settings.reEncode) {
-		<div class="ml-8">
-			@* the encoder resets the codec, so it has its own route *@
-			<Dropdown name="renderHardware" hx_put="/settings/editor" label="settings.editor.encoder" hint="settings.editor.encoder.hint"
-					  value="@settings.renderHardware" text="@settings.renderHardware"
-					  items="@(new List<DropdownItem> {
-						  DropdownItem.Literal("CPU", "CPU"),
-						  DropdownItem.Literal("GPU", "GPU")
-					  })" />
+	@* the toggle enables the rest of the page, so it has the route that renders it again *@
+	<Toggle name="reEncode" hx_put="/settings/editor" label="settings.editor.reEncode" value="@settings.reEncode" />
+	@* always in sight, and out of reach (inert) while clips are not re-encoded *@
+	<div class="ml-8 @(settings.reEncode ? "" : "opacity-50")" inert="@(!settings.reEncode)">
+		@* the encoder resets the codec, so it has its own route *@
+		<Dropdown name="renderHardware" hx_put="/settings/editor" label="settings.editor.encoder" hint="settings.editor.encoder.hint"
+				  value="@settings.renderHardware" text="@settings.renderHardware"
+				  items="@(new List<DropdownItem> {
+					  DropdownItem.Literal("CPU", "CPU"),
+					  DropdownItem.Literal("GPU", "GPU")
+				  })" />
+		@* "0" stands for no bitrate of its own, which is stored as null and leaves it to the quality level *@
+		<Dropdown name="renderBitrate" hx_put="/settings/editor" label="settings.editor.bitrate" hint="settings.editor.bitrate.hint"
+				  value="@((settings.renderBitrate ?? 0).ToString())"
+				  text="@(settings.renderBitrate.HasValue ? settings.renderBitrate + " Mbps" : "settings.editor.bitrate.auto")"
+				  items="@(new[] { DropdownItem.Translated("0", "settings.editor.bitrate.auto") }
+						   .Concat(bitrates.Select(b => DropdownItem.Literal(b.ToString(), b + " Mbps")))
+						   .ToList())" />
+		@* a set bitrate is used in place of the quality level *@
+		<div class="@(settings.reEncode && settings.renderBitrate.HasValue ? "opacity-50" : "")" inert="@settings.renderBitrate.HasValue">
 			<Dropdown name="clipSettings[renderQuality]" label="settings.editor.quality"
 					  value="@settings.renderQuality.ToString()" text="@QualityText(settings.renderQuality)"
 					  items="@(Enumerable.Range(17, 12).Select(q => DropdownItem.Literal(q.ToString(), QualityText((uint)q))).ToList())" />
-			<Dropdown name="clipSettings[renderCodec]" label="settings.editor.codec" hint="settings.editor.codec.hint"
-					  value="@codec.value" text="@codec.name"
-					  items="@(codecs.Select(c => DropdownItem.Literal(c.value, c.name)).ToList())" />
-			@* "0" stands for no custom framerate, which is stored as null *@
-			<Dropdown name="renderCustomFps" hx_put="/settings/editor" label="settings.editor.fps"
-					  value="@((settings.renderCustomFps ?? 0).ToString())"
-					  text="@(settings.renderCustomFps.HasValue ? settings.renderCustomFps + " FPS" : "settings.editor.fps.original")"
-					  items="@(new[] { DropdownItem.Translated("0", "settings.editor.fps.original") }
-							   .Concat(frameRates.Select(f => DropdownItem.Literal(f.ToString(), f + " FPS")))
-							   .ToList())" />
 		</div>
-	}
+		<Dropdown name="clipSettings[renderCodec]" label="settings.editor.codec" hint="settings.editor.codec.hint"
+				  value="@codec.value" text="@codec.name"
+				  items="@(codecs.Select(c => DropdownItem.Literal(c.value, c.name)).ToList())" />
+		@* "0" stands for no custom framerate, which is stored as null *@
+		<Dropdown name="renderCustomFps" hx_put="/settings/editor" label="settings.editor.fps"
+				  value="@((settings.renderCustomFps ?? 0).ToString())"
+				  text="@(settings.renderCustomFps.HasValue ? settings.renderCustomFps + " FPS" : "settings.editor.fps.original")"
+				  items="@(new[] { DropdownItem.Translated("0", "settings.editor.fps.original") }
+						   .Concat(frameRates.Select(f => DropdownItem.Literal(f.ToString(), f + " FPS")))
+						   .ToList())" />
+	</div>
 </div>

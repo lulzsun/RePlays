@@ -390,7 +390,14 @@ namespace RePlays.Classes.Utils {
                             var game = Path.GetFileName(Path.GetDirectoryName(filePath));
                             var videoPath = Path.GetRelativePath(Functions.GetPlaysFolder(), filePath);
                             await Task.Run(() => {
-                                if (Functions.CreateClip(game, videoPath, clipSegments, audioSections: audioSections) == null) {
+                                // each clip as a file of its own, rather than all of them joined into one
+                                if (form["separate"] == "true" && clipSegments.Length > 1) {
+                                    int created = clipSegments.Count(segment => Functions.CreateClip(game, videoPath, [segment], audioSections: audioSections) != null);
+                                    if (created == clipSegments.Length) DisplayModal($"Successfully created {created} separate clips", "Success", "success");
+                                    else DisplayModal($"Created {created} of {clipSegments.Length} separate clips", created > 0 ? "Warning" : "Error", "warning");
+                                    if (created > 0) UpdateVideos();
+                                }
+                                else if (Functions.CreateClip(game, videoPath, clipSegments, audioSections: audioSections) == null) {
                                     DisplayModal("Failed to create clip", "Error", "warning");
                                 }
                                 else {
@@ -483,6 +490,20 @@ namespace RePlays.Classes.Utils {
                                 });
                             }
                             await RenderPlayer(context, form["video"]);
+                        });
+
+                        // A bookmark dragged to another time. The player has it there already, and
+                        // a new render would only take it out of the hand that still holds it.
+                        routes.MapPut("videos/bookmarks", async context => {
+                            var form = await context.Request.ReadFormAsync();
+                            var filePath = ResolveVideo(form["video"]);
+                            if (filePath != null && int.TryParse(form["index"], out var index)
+                                && double.TryParse(form["time"], NumberStyles.Float, CultureInfo.InvariantCulture, out var time) && time >= 0) {
+                                Functions.UpdateMetadata(filePath, metadata => {
+                                    if (index >= 0 && index < metadata.bookmarks.Count) metadata.bookmarks[index].time = time;
+                                });
+                            }
+                            await Respond(context);
                         });
 
                         routes.MapDelete("videos/bookmarks", async context => {
@@ -753,18 +774,23 @@ namespace RePlays.Classes.Utils {
                             await context.Response.WriteAsync("Ok");
                         });
 
-                        // The encoder decides which codecs are on offer and "original" fps is the
-                        // absence of a value, neither of which a field by field merge can express
+                        // Re-encoding enables the rest of the tab, the encoder decides which codecs are
+                        // on offer, and "original" fps and "auto" bitrate are the absence of a value,
+                        // none of which a field by field merge can express
                         routes.MapPut("settings/editor", async context => {
                             var clipSettings = SettingsService.Settings.clipSettings;
                             var body = await ReadJsonBody(context);
 
+                            if (bool.TryParse(body["reEncode"]?.ToString(), out var reEncode)) clipSettings.reEncode = reEncode;
                             if (body["renderHardware"]?.ToString() is "CPU" or "GPU") {
                                 clipSettings.renderHardware = body["renderHardware"].ToString();
                                 clipSettings.renderCodec = Functions.GetClipCodecs(clipSettings.renderHardware)[0].value;
                             }
                             if (body.ContainsKey("renderCustomFps")) {
                                 clipSettings.renderCustomFps = uint.TryParse(body["renderCustomFps"]?.ToString(), out var fps) && fps > 0 ? fps : null;
+                            }
+                            if (body.ContainsKey("renderBitrate")) {
+                                clipSettings.renderBitrate = uint.TryParse(body["renderBitrate"]?.ToString(), out var bitrate) && bitrate > 0 ? Math.Min(bitrate, 200) : null;
                             }
                             SettingsService.SaveSettings();
                             await RenderSettingsPage(context, "editor");

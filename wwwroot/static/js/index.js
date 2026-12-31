@@ -206,6 +206,9 @@ function isNavigable(elem) {
     queueMicrotask(() => navigationScope = null);
   }
 
+  // what a setting has switched off is in sight, but not for use
+  if (elem.closest('[inert]') !== null) return false;
+
   // A modal is all there is to move around in while it is up: the topmost one, when one has
   // opened another.
   if (navigationScope.dialog !== undefined && !navigationScope.dialog.contains(elem)) return false;

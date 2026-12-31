@@ -317,6 +317,8 @@ namespace RePlays.Utils {
         public string renderCodec { get { return _renderCodec; } set { _renderCodec = value; } }
         private uint? _renderCustomFps;
         public uint? renderCustomFps { get { return _renderCustomFps; } set { _renderCustomFps = value; } }
+        // in Mbps; without one the quality level decides the bitrate
+        public uint? renderBitrate { get; set; }
     }
 
     public class FileFormat {
