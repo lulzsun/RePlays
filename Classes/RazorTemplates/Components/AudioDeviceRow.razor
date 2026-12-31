@@ -9,11 +9,15 @@
 	public bool removable { get; set; } = true;
 	[Parameter]
 	public bool hasNvidiaAudioSDK { get; set; }
+	/// <summary> For a device of a custom game: that game's executable. </summary>
+	[Parameter]
+	public string exe { get; set; }
 }
 
 @{
 	// deviceId/isInput identify the row, the changed field is sent as the request body
-	var route = $"/settings/capture/audiodevice?deviceId={Uri.EscapeDataString(device.deviceId)}&isInput={device.isInput.ToString().ToLower()}";
+	var route = $"/settings/capture/audiodevice?deviceId={Uri.EscapeDataString(device.deviceId)}&isInput={device.isInput.ToString().ToLower()}"
+		+ (exe == null ? "" : $"&exe={Uri.EscapeDataString(exe)}");
 }
 
 <div class="flex items-center gap-3 px-1 py-1">

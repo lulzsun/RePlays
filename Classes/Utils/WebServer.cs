@@ -766,21 +766,29 @@ namespace RePlays.Classes.Utils {
 
                         // Audio devices are a list, which the settings json merge cannot patch in place,
                         // so each mutation gets its own route
-                        static List<AudioDevice> GetAudioDeviceList(HttpContext context, bool cached = false) {
-                            var captureSettings = SettingsService.Settings.captureSettings;
-                            var isInput = context.Request.Query["isInput"].ToString() == "true";
-                            if (cached) return isInput ? captureSettings.inputDevicesCache : captureSettings.outputDevicesCache;
-                            return isInput ? captureSettings.inputDevices : captureSettings.outputDevices;
+                        // With an exe they are those of a custom game, shown on the detection tab
+                        static (CaptureProfile profile, string page) GetAudioProfile(HttpContext context) {
+                            var exe = context.Request.Query["exe"].ToString();
+                            if (exe == "") return (SettingsService.Settings.captureSettings, "capture");
+                            var game = SettingsService.Settings.detectionSettings.whitelist.Find(g => g.gameExe == exe);
+                            return (game.capture, "detection");
+                        }
+
+                        static async Task UnknownAudioProfile(HttpContext context) {
+                            context.Response.StatusCode = StatusCodes.Status404NotFound;
+                            await context.Response.WriteAsync("Unknown program");
                         }
 
                         routes.MapPost("settings/capture/audiodevice", async context => {
                             var captureSettings = SettingsService.Settings.captureSettings;
+                            var (profile, page) = GetAudioProfile(context);
+                            if (profile == null) { await UnknownAudioProfile(context); return; }
                             // encoded as "input:<deviceId>" or "output:<deviceId>" by the dropdown
                             var device = (await ReadJsonBody(context))["device"]?.ToString() ?? "";
                             var isInput = device.StartsWith("input:");
                             var deviceId = device[(device.IndexOf(':') + 1)..];
                             var cache = isInput ? captureSettings.inputDevicesCache : captureSettings.outputDevicesCache;
-                            var devices = isInput ? captureSettings.inputDevices : captureSettings.outputDevices;
+                            var devices = isInput ? profile.inputDevices : profile.outputDevices;
                             var cached = cache.Find(d => d.deviceId == deviceId);
 
                             if (cached == null || devices.Exists(d => d.deviceId == deviceId)) {
@@ -790,22 +798,28 @@ namespace RePlays.Classes.Utils {
                                 devices.Add(new AudioDevice(cached.deviceId, cached.deviceLabel, isInput));
                                 SettingsService.SaveSettings();
                             }
-                            await RenderSettingsPage(context, "capture");
+                            await RenderSettingsPage(context, page);
                         });
 
                         routes.MapDelete("settings/capture/audiodevice", async context => {
+                            var (profile, page) = GetAudioProfile(context);
+                            if (profile == null) { await UnknownAudioProfile(context); return; }
                             var deviceId = context.Request.Query["deviceId"].ToString();
-                            if (GetAudioDeviceList(context).RemoveAll(d => d.deviceId == deviceId) > 0) {
+                            var devices = context.Request.Query["isInput"].ToString() == "true" ? profile.inputDevices : profile.outputDevices;
+                            if (devices.RemoveAll(d => d.deviceId == deviceId) > 0) {
                                 SettingsService.SaveSettings();
                             }
-                            await RenderSettingsPage(context, "capture");
+                            await RenderSettingsPage(context, page);
                         });
 
                         // Volume/denoiser do not change the shape of the page, so they respond with nothing
                         // to avoid yanking the slider out from under the user mid-drag
                         routes.MapPut("settings/capture/audiodevice", async context => {
+                            var (profile, _) = GetAudioProfile(context);
+                            if (profile == null) { await UnknownAudioProfile(context); return; }
                             var deviceId = context.Request.Query["deviceId"].ToString();
-                            var device = GetAudioDeviceList(context).Find(d => d.deviceId == deviceId);
+                            var devices = context.Request.Query["isInput"].ToString() == "true" ? profile.inputDevices : profile.outputDevices;
+                            var device = devices.Find(d => d.deviceId == deviceId);
                             var body = await ReadJsonBody(context);
 
                             if (device == null) {
@@ -931,23 +945,61 @@ namespace RePlays.Classes.Utils {
                             await RenderSettingsPage(context, "detection");
                         });
 
-                        // Renaming does not change the shape of the page, so it responds with nothing
-                        // rather than swapping the field the user is still typing in
+                        // Renaming and typed numbers do not change the shape of the page, so they respond
+                        // with nothing rather than swapping the field the user is still typing in
                         routes.MapPut("settings/detection/program", async context => {
                             var detectionSettings = SettingsService.Settings.detectionSettings;
                             var exe = context.Request.Query["exe"].ToString();
                             var index = detectionSettings.whitelist.FindIndex(g => g.gameExe == exe);
-                            var gameName = (await ReadJsonBody(context))["gameName"]?.ToString();
+                            var body = await ReadJsonBody(context);
+                            var gameName = body["gameName"]?.ToString();
 
                             if (index < 0) {
                                 context.Response.StatusCode = StatusCodes.Status404NotFound;
                                 await context.Response.WriteAsync("Unknown program");
                                 return;
                             }
-                            if (!string.IsNullOrWhiteSpace(gameName)) {
-                                // CustomGame is a struct, so it has to be written back into the list
-                                detectionSettings.whitelist[index] = new CustomGame(exe, gameName);
-                                SettingsService.SaveSettings();
+                            // CustomGame is a struct, so it has to be written back into the list
+                            var game = detectionSettings.whitelist[index];
+                            if (!string.IsNullOrWhiteSpace(gameName)) game.gameName = gameName;
+
+                            // The game's own capture settings arrive as on the capture tab, a field at a
+                            // time under "capture", so one added to CaptureProfile needs nothing here.
+                            // The audio devices are lists, which have their own routes
+                            bool rerender = false;
+                            if (bool.TryParse(body["customCapture"]?.ToString(), out var customCapture)) {
+                                game.capture ??= GameCaptureSettings.CopyOf(SettingsService.Settings.captureSettings);
+                                game.capture.enabled = customCapture;
+                                rerender = true;
+                            }
+                            if (game.capture != null && body["capture"] is JsonObject patch) {
+                                var merged = JsonSerializer.SerializeToNode(game.capture).AsObject();
+                                foreach (var field in patch) {
+                                    if (!merged.ContainsKey(field.Key) || merged[field.Key] is JsonArray || field.Key == "enabled") continue;
+                                    // with several games on the page a toggle arrives as the text "true"
+                                    bool isFlag = merged[field.Key]?.GetValueKind() is JsonValueKind.True or JsonValueKind.False;
+                                    merged[field.Key] = isFlag && bool.TryParse(field.Value?.ToString(), out var flag)
+                                        ? flag : field.Value?.DeepClone();
+                                    // what decides which controls are shown
+                                    if (field.Key == "captureGameAudio") rerender = true;
+                                }
+                                try {
+                                    game.capture = merged.Deserialize<GameCaptureSettings>(SettingsService.jsonOptions);
+                                }
+                                catch (JsonException ex) {
+                                    Logger.WriteLine($"Could not save a game's capture setting: {ex.Message}");
+                                    context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                                    await context.Response.WriteAsync("Invalid setting");
+                                    return;
+                                }
+                            }
+
+                            detectionSettings.whitelist[index] = game;
+                            SettingsService.SaveSettings();
+
+                            if (rerender) {
+                                await RenderSettingsPage(context, "detection");
+                                return;
                             }
 
                             context.Response.StatusCode = StatusCodes.Status200OK;

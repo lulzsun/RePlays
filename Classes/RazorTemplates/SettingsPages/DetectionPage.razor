@@ -1,9 +1,11 @@
 @using System.IO;
 @using RePlays.Services;
 @using RePlays.Utils;
+@using RePlays.Classes.RazorTemplates.Components;
 
 @{
 	var settings = SettingsService.Settings.detectionSettings;
+	var gameIndex = 0;
 
 	// the exe path identifies a row; only the display name is editable
 	string ProgramRoute(string list, string exe) =>
@@ -24,6 +26,9 @@
 	}
 	@foreach (var game in settings.whitelist) {
 		var route = ProgramRoute("whitelist", game.gameExe);
+		// ids are what hands the focus back after a re-render, so each game needs its own
+		var fieldId = $"game-{gameIndex++}";
+		var capture = game.capture is { enabled: true } ? game.capture : null;
 		<div class="flex items-center gap-3 px-1 py-1">
 			<span class="label-text w-48 shrink-0 truncate" title="@game.gameExe">@Path.GetFileName(game.gameExe)</span>
 			<label class="input input-xs input-bordered flex items-center gap-2 flex-1">
@@ -35,6 +40,15 @@
 			</label>
 			<button class="btn btn-xs btn-ghost shrink-0 focusable" hx-delete="@route" hx-swap="none"
 					hx-t="settings.detection.remove" hx-ext="i18n" />
+		</div>
+		<div class="ml-8">
+			<Toggle id="@($"{fieldId}-customCapture")" name="customCapture" hx_put="@route" value="@(capture != null)"
+					label="settings.detection.customCapture" hint="settings.detection.customCapture.hint" />
+			@if (capture != null) {
+				<div class="ml-8 pb-4">
+					<CaptureProfileFields profile="@capture" name="capture" hx_put="@route" idPrefix="@fieldId" exe="@game.gameExe" />
+				</div>
+			}
 		</div>
 	}
 	<div class="px-1 py-1">

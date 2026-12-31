@@ -1,0 +1,119 @@
+@using System.Linq;
+@using RePlays.Services;
+@using RePlays.Utils;
+
+@* The controls of a CaptureProfile: the capture tab's own, and a custom game's on the detection
+   tab. A setting added to CaptureProfile gets its control here, once, for both. *@
+
+@code {
+	[Parameter]
+	public CaptureProfile profile { get; set; }
+	/// <summary> The json object the fields are sent under, as in captureSettings[resolution]. </summary>
+	[Parameter]
+	public string name { get; set; } = "captureSettings";
+	[Parameter]
+	public string hx_put { get; set; } = "/settings";
+	/// <summary> For a game: sets its fields apart from those of the other games on the page. </summary>
+	[Parameter]
+	public string idPrefix { get; set; }
+	/// <summary> For a game: the executable whose audio devices these are. </summary>
+	[Parameter]
+	public string exe { get; set; }
+	/// <summary> Between the video heading and its fields. </summary>
+	[Parameter]
+	public RenderFragment VideoTop { get; set; }
+	/// <summary> Between the framerate and the bitrate. </summary>
+	[Parameter]
+	public RenderFragment VideoMiddle { get; set; }
+	/// <summary> After the last of the video fields. </summary>
+	[Parameter]
+	public RenderFragment VideoBottom { get; set; }
+}
+
+@{
+	// what is on offer comes from the machine, so it is the same for every profile
+	var settings = SettingsService.Settings.captureSettings;
+
+	string Name(string field) => $"{name}[{field}]";
+	string Id(string field) => idPrefix == null ? null : $"{idPrefix}-{field}";
+
+	// 1440p is only offered if the display can actually produce it
+	var resolutions = new List<int> { 480, 720, 1080 };
+	if (settings.maxScreenResolution >= 1440) resolutions.Add(1440);
+	var frameRates = new List<int> { 15, 30, 60, 120, 144 };
+
+	var showBitRate = settings.rateControl == "CBR" || settings.rateControl == "VBR";
+	var showMaxBitRate = settings.rateControl == "VBR";
+	var showCqLevel = settings.rateControl == "CQP" || settings.rateControl == "CRF";
+
+	var unusedOutputs = settings.outputDevicesCache
+		.Where(d => !profile.outputDevices.Any(x => x.deviceId == d.deviceId)).ToList();
+	var unusedInputs = settings.inputDevicesCache
+		.Where(d => !profile.inputDevices.Any(x => x.deviceId == d.deviceId)).ToList();
+	var addDeviceRoute = "/settings/capture/audiodevice" + (exe == null ? "" : $"?exe={Uri.EscapeDataString(exe)}");
+	// the capture tab always keeps a default device; a game may record without any
+	bool Removable(List<AudioDevice> devices, AudioDevice device) =>
+		exe != null || !(devices.Count == 1 && device.deviceId == "default");
+}
+
+@* Video Quality *@
+<h2 class="label-text font-bold pt-4 pb-1" hx-t="settings.capture.video" hx-ext="i18n" />
+@VideoTop
+<div class="ml-8">
+	@* Resolution *@
+	<Dropdown id="@Id("resolution")" name="@Name("resolution")" hx_put="@hx_put" label="settings.capture.video.resolution"
+			  value="@profile.resolution.ToString()" text="@(profile.resolution + "p")"
+			  items="@(resolutions.Select(r => DropdownItem.Literal(r.ToString(), r + "p")).ToList())" />
+	@* Framerate *@
+	<Dropdown id="@Id("frameRate")" name="@Name("frameRate")" hx_put="@hx_put" label="settings.capture.video.framerate"
+			  value="@profile.frameRate.ToString()" text="@(profile.frameRate + " fps")"
+			  items="@(frameRates.Select(f => DropdownItem.Literal(f.ToString(), f + " fps")).ToList())" />
+	@VideoMiddle
+	@if (showBitRate) {
+		<Input id="@Id("bitRate")" name="@Name("bitRate")" hx_put="@hx_put" label="settings.capture.video.bitrate"
+			   value="@profile.bitRate.ToString()" min="1" suffix="settings.capture.unit.bitrate" />
+	}
+	@if (showMaxBitRate) {
+		<Input id="@Id("maxBitRate")" name="@Name("maxBitRate")" hx_put="@hx_put" label="settings.capture.video.bitrate.max"
+			   value="@profile.maxBitRate.ToString()" min="1" suffix="settings.capture.unit.bitrate" />
+	}
+	@if (showCqLevel) {
+		<Input id="@Id("cqLevel")" name="@Name("cqLevel")" hx_put="@hx_put" label="settings.capture.video.cqLevel"
+			   value="@profile.cqLevel.ToString()" min="1" max="51" suffix="settings.capture.unit.cqp" />
+	}
+	@VideoBottom
+</div>
+
+@* Audio *@
+<h2 class="label-text font-bold pt-4 pb-1" hx-t="settings.capture.audio" hx-ext="i18n" />
+<Toggle id="@Id("separateAudioTracks")" name="@Name("separateAudioTracks")" hx_put="@hx_put" label="settings.capture.audio.separateTracks" hint="settings.capture.audio.separateTracks.hint" value="@profile.separateAudioTracks" />
+<Toggle id="@Id("audioTrackFilesWhileRecording")" name="@Name("audioTrackFilesWhileRecording")" hx_put="@hx_put" label="settings.capture.audio.trackFilesWhileRecording" hint="settings.capture.audio.trackFilesWhileRecording.hint" value="@profile.audioTrackFilesWhileRecording" />
+<Toggle id="@Id("captureGameAudio")" name="@Name("captureGameAudio")" hx_put="@hx_put" label="settings.capture.audio.gameOnly" hint="settings.capture.audio.gameOnly.hint" value="@profile.captureGameAudio" />
+@if (!profile.captureGameAudio) {
+	<div class="ml-8">
+		<h3 class="label-text font-semibold pt-2" hx-t="settings.capture.audio.output" hx-ext="i18n" />
+		@foreach (var device in profile.outputDevices) {
+			<AudioDeviceRow device="@device" exe="@exe"
+							removable="@Removable(profile.outputDevices, device)"
+							hasNvidiaAudioSDK="@settings.hasNvidiaAudioSDK" />
+		}
+		<h3 class="label-text font-semibold pt-2" hx-t="settings.capture.audio.input" hx-ext="i18n" />
+		@foreach (var device in profile.inputDevices) {
+			<AudioDeviceRow device="@device" exe="@exe"
+							removable="@Removable(profile.inputDevices, device)"
+							hasNvidiaAudioSDK="@settings.hasNvidiaAudioSDK" />
+		}
+		@if (unusedOutputs.Count > 0 || unusedInputs.Count > 0) {
+			<Dropdown id="@Id("device")" name="device" hx_post="@addDeviceRoute" label="settings.capture.audio.add" value="" text="settings.capture.audio.add.select"
+					  items="@(unusedOutputs.Select(d => DropdownItem.Literal("output:" + d.deviceId, d.deviceLabel, "Output"))
+							   .Concat(unusedInputs.Select(d => DropdownItem.Literal("input:" + d.deviceId, d.deviceLabel, "Input")))
+							   .ToList())" />
+		}
+	</div>
+}
+
+@* Advanced *@
+<h2 class="label-text font-bold pt-4 pb-1" hx-t="settings.capture.advanced" hx-ext="i18n" />
+<Toggle id="@Id("useRecordingStartSound")" name="@Name("useRecordingStartSound")" hx_put="@hx_put" label="settings.capture.advanced.startSound" value="@profile.useRecordingStartSound" />
+<Toggle id="@Id("useDisplayCapture")" name="@Name("useDisplayCapture")" hx_put="@hx_put" label="settings.capture.advanced.displayCapture" hint="settings.capture.advanced.displayCapture.hint" value="@profile.useDisplayCapture" />
+<Toggle id="@Id("captureHdr")" name="@Name("captureHdr")" hx_put="@hx_put" label="settings.capture.advanced.hdr" value="@profile.captureHdr" />

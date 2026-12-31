@@ -232,7 +232,7 @@ namespace RePlays.Services {
                 IsPreRecording = false;
                 GameInFocus = true;
 
-                if (SettingsService.Settings.captureSettings.useRecordingStartSound) {
+                if (DetectionSettings.CaptureFor(currentSession.Exe).useRecordingStartSound) {
                     Functions.PlaySound(Functions.GetResourcesFolder() + "start_recording.wav");
                 }
                 if (RestartPending) {
@@ -306,11 +306,13 @@ namespace RePlays.Services {
             BookmarkService.SaveBookmarks(videoPath);
             // the video just recorded is the likeliest to be watched, and is cheap to hold while fresh
             OpenVideos.Keep(videoPath, 120);
+            // read now, as the session may be another's by the time the task runs
+            bool separateAudioTracks = DetectionSettings.CaptureFor(currentSession.Exe).separateAudioTracks;
             // made now, so that it is there by the time the video is watched
             _ = Task.Run(() => {
                 // the files of its audio tracks first, where the recording did not write them itself,
                 // as their waveforms are made from them
-                if (SettingsService.Settings.captureSettings.separateAudioTracks) {
+                if (separateAudioTracks) {
                     Functions.CreateAudioTrackFiles(videoPath);
                     int tracks = Functions.GetAudioTracks(videoPath).Count;
                     for (int track = 1; track < tracks; track++) Functions.GetOrCreateWaveform(videoPath, track);

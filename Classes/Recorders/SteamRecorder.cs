@@ -59,7 +59,7 @@ namespace RePlays.Recorders {
             var session = RecordingService.GetCurrentSession();
             gameId = session.SteamAppId.ToString();
             // Steam's own settings are set to RePlays's for the recording, and put back after it
-            var capture = SettingsService.Settings.captureSettings;
+            var capture = DetectionSettings.CaptureFor(session.Exe);
             var quality = new { height = capture.resolution, fps = capture.frameRate, mbps = capture.bitRate };
             var reply = await Call($"start({Json(gameId)}, {Json(quality)})");
             if (!reply.ok) {

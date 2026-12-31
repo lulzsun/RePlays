@@ -2,6 +2,7 @@ using RePlays.Services;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace RePlays.Utils {
@@ -200,7 +201,43 @@ namespace RePlays.Utils {
         public int applicationVolume { get { return _applicationVolume; } set { _applicationVolume = value; } }
     }
 
-    public class CaptureSettings {
+    /// <summary>
+    ///  The capture settings that a custom game can have for itself. One added here is saved for
+    ///  both; CaptureProfileFields is where it gets its control, on the capture tab and for a game.
+    /// </summary>
+    public class CaptureProfile {
+        public int resolution { get; set; } = 1080;
+        public int frameRate { get; set; } = 60;
+
+        private int _bitRate = 50;
+        public int bitRate { get { return _bitRate; } set { _bitRate = Math.Max(1, value); } }
+        private int _maxBitRate = 50;
+        public int maxBitRate { get { return _maxBitRate; } set { _maxBitRate = Math.Max(1, value); } }
+        private int _cqLevel = 20;
+        public int cqLevel { get { return _cqLevel; } set { _cqLevel = Math.Clamp(value, 1, 51); } }
+
+        public List<AudioDevice> inputDevices { get; set; } = new();
+        public List<AudioDevice> outputDevices { get; set; } = new();
+        public bool captureGameAudio { get; set; } = false;
+        // game, desktop and each microphone on audio tracks of their own, next to the combined one
+        public bool separateAudioTracks { get; set; } = true;
+        // the files that the editor plays those tracks from: written while recording, or made once it has stopped
+        public bool audioTrackFilesWhileRecording { get; set; } = false;
+
+        public bool useRecordingStartSound { get; set; } = true;
+        public bool useDisplayCapture { get; set; } = true;
+        public bool captureHdr { get; set; } = false;
+    }
+
+    public class GameCaptureSettings : CaptureProfile {
+        public bool enabled { get; set; }
+
+        /// <summary>A game's own settings start out as a copy of the capture tab's.</summary>
+        public static GameCaptureSettings CopyOf(CaptureProfile profile) =>
+            JsonSerializer.Deserialize<GameCaptureSettings>(JsonSerializer.Serialize(profile, typeof(CaptureProfile)));
+    }
+
+    public class CaptureSettings : CaptureProfile {
         // linux: what the desktop's screencast portal hands out once the user picked what to
         // share, so that later recordings start without asking again
         public string portalRestoreToken { get; set; } = "";
@@ -210,12 +247,6 @@ namespace RePlays.Utils {
 
         private string _recordingMode = "automatic";
         public string recordingMode { get { return _recordingMode; } set { _recordingMode = value; } }
-
-        private bool _useDisplayCapture = true;
-        public bool useDisplayCapture { get { return _useDisplayCapture; } set { _useDisplayCapture = value; } }
-
-        private bool _useRecordingStartSound = true;
-        public bool useRecordingStartSound { get { return _useRecordingStartSound; } set { _useRecordingStartSound = value; } }
 
         private List<string> _encodersCache = new();
         /// <summary>
@@ -239,38 +270,17 @@ namespace RePlays.Utils {
         private int _maxScreenResolution = 1080;
         public int maxScreenResolution { get { return _maxScreenResolution; } set { _maxScreenResolution = value; } }
 
-        private int _resolution = 1080;
-        public int resolution { get { return _resolution; } set { _resolution = value; } }
-
-        private int _frameRate = 60;
-        public int frameRate { get { return _frameRate; } set { _frameRate = value; } }
-
-        private int _bitRate = 50;
-        public int bitRate { get { return _bitRate; } set { _bitRate = Math.Max(1, value); } }
-
-        private int _maxBitRate = 50;
-        public int maxBitRate { get { return _maxBitRate; } set { _maxBitRate = Math.Max(1, value); } }
-
-        private int _cqLevel = 20;
-        public int cqLevel { get { return _cqLevel; } set { _cqLevel = Math.Clamp(value, 1, 51); } }
-
         private List<AudioDevice> _inputDevicesCache = new();
         /// <summary>
         /// TODO: Remove cache in user settings, this is not good practice
         /// </summary>
         public List<AudioDevice> inputDevicesCache { get { return _inputDevicesCache; } set { _inputDevicesCache = value; } }
 
-        private List<AudioDevice> _inputDevices = new();
-        public List<AudioDevice> inputDevices { get { return _inputDevices; } set { _inputDevices = value; } }
-
         /// <summary>
         /// TODO: Remove cache in user settings, this is not good practice
         /// </summary>
         private List<AudioDevice> _outputDevicesCache = new();
         public List<AudioDevice> outputDevicesCache { get { return _outputDevicesCache; } set { _outputDevicesCache = value; } }
-
-        private List<AudioDevice> _outputDevices = new();
-        public List<AudioDevice> outputDevices { get { return _outputDevices; } set { _outputDevices = value; } }
 
         private List<AudioApplication> _audioApplications = new();
         public List<AudioApplication> audioApplications { get { return _audioApplications; } set { _audioApplications = value; } }
@@ -297,18 +307,6 @@ namespace RePlays.Utils {
         // In MB
         private uint _replayBufferSize = 500;
         public uint replayBufferSize { get { return _replayBufferSize; } set { _replayBufferSize = Math.Max(10u, value); } }
-
-        private bool _captureGameAudio = false;
-        public bool captureGameAudio { get { return _captureGameAudio; } set { _captureGameAudio = value; } }
-
-        // game, desktop and each microphone on audio tracks of their own, next to the combined one
-        public bool separateAudioTracks { get; set; } = true;
-
-        // the files that the editor plays those tracks from: written while recording, or made once it has stopped
-        public bool audioTrackFilesWhileRecording { get; set; } = false;
-
-        private bool _captureHdr = false;
-        public bool captureHdr { get { return _captureHdr; } set { _captureHdr = value; } }
     }
 
     public class ClipSettings {
@@ -432,6 +430,17 @@ namespace RePlays.Utils {
         public List<CustomGame> whitelist { get { return _whitelist; } set { _whitelist = value; } }
         private List<string> _blacklist = new();
         public List<string> blacklist { get { return _blacklist; } set { _blacklist = value; } }
+
+        /// <summary>The capture settings a game is recorded with: its own if it has them switched on, else the capture tab's.</summary>
+        public static CaptureProfile CaptureFor(string exe) {
+            if (!string.IsNullOrEmpty(exe)) {
+                foreach (var game in SettingsService.Settings.detectionSettings.whitelist) {
+                    if (game.capture is { enabled: true } && string.Equals(game.gameExe, exe, StringComparison.OrdinalIgnoreCase))
+                        return game.capture;
+                }
+            }
+            return SettingsService.Settings.captureSettings;
+        }
     }
 
     public class KeybindSettings : Dictionary<string, CustomKeybind> { }
@@ -457,5 +466,7 @@ namespace RePlays.Utils {
         public string gameExe { get { return _gameExe; } set { _gameExe = value; } }
         private string _gameName;
         public string gameName { get { return _gameName; } set { _gameName = value; } }
+        // null until the game is given capture settings of its own
+        public GameCaptureSettings capture { get; set; }
     }
 }

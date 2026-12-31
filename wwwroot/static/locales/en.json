@@ -121,6 +121,8 @@
       "whitelist": "Custom Recorded Games",
       "whitelist.hint": "Indicate which games you'd like to try to record. In some cases, this will solve recording issues.",
       "whitelist.empty": "No custom games added.",
+      "customCapture": "Custom capture settings",
+      "customCapture.hint": "Record this game with its own video, audio and advanced settings instead of the ones in the Capture tab.",
       "blacklist": "Never Record These Games",
       "blacklist.hint": "The list of games that RePlays will never record.",
       "blacklist.empty": "No excluded programs added.",

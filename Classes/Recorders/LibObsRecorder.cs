@@ -27,6 +27,9 @@ namespace RePlays.Recorders {
         static Rect windowSize;
 
         private static CaptureSettings captureSettings => SettingsService.Settings.captureSettings;
+        // the game being recorded, which may have capture settings of its own
+        private static string recordingExe;
+        private static CaptureProfile profile => DetectionSettings.CaptureFor(recordingExe);
         Dictionary<string, IntPtr> audioSources = new(), videoSources = new();
         Dictionary<string, IntPtr> audioEncoders = new(), videoEncoders = new();
 
@@ -286,6 +289,9 @@ namespace RePlays.Recorders {
 
             signalOutputStop = false;
             var session = RecordingService.GetCurrentSession();
+            recordingExe = session.Exe;
+            if (profile is GameCaptureSettings)
+                Logger.WriteLine($"Using the capture settings of {session.GameTitle}: {profile.resolution}p, {profile.frameRate} fps, {profile.bitRate} Mbps");
 
             windowHandle = session.WindowHandle;
 #if WINDOWS
@@ -304,13 +310,13 @@ namespace RePlays.Recorders {
             obs_encoder_set_audio(audioEncoders["combined"], obs_get_audio());
 #if WINDOWS
             var game = new AudioApplication(session.GameTitle, recordWindow);
-            if (captureSettings.captureGameAudio) CreateAudioApplicationSource(game, "game");
-            else if (captureSettings.separateAudioTracks && CanCaptureProcessAudio) {
+            if (profile.captureGameAudio) CreateAudioApplicationSource(game, "game");
+            else if (profile.separateAudioTracks && CanCaptureProcessAudio) {
                 // the game, everything else that plays, and each microphone get a track of their own
                 CreateAudioApplicationSource(game, "game");
                 CreateAudioApplicationSource(game, "desktop", exclude: true,
-                    volume: captureSettings.outputDevices.FirstOrDefault()?.deviceVolume ?? 100);
-                foreach (var inputDevice in captureSettings.inputDevices) {
+                    volume: profile.outputDevices.FirstOrDefault()?.deviceVolume ?? 100);
+                foreach (var inputDevice in profile.inputDevices) {
                     CreateAudioDeviceSource(inputDevice);
                 }
             }
@@ -425,7 +431,7 @@ namespace RePlays.Recorders {
                 obs_output_set_audio_encoder(output, audioEncoder.Value, idx);
                 idx++;
             }
-            if (captureSettings.audioTrackFilesWhileRecording && !captureSettings.useReplayBuffer) SetupAudioTrackOutputs(outputPath);
+            if (profile.audioTrackFilesWhileRecording && !captureSettings.useReplayBuffer) SetupAudioTrackOutputs(outputPath);
         }
 
         /// <summary>
@@ -532,7 +538,7 @@ namespace RePlays.Recorders {
                 obs_data_set_string(videoSourceSettings, "capture_window", recordWindow);
                 obs_data_set_string(videoSourceSettings, "window", recordWindow);
                 obs_data_set_string(videoSourceSettings, "rgb10a2_space", "srgb");
-                if (captureSettings.captureHdr) {
+                if (profile.captureHdr) {
                     if (WindowService.IsHdrEnabled(windowHandle)) {
                         Logger.WriteLine("HDR is enabled, setting HDR colorspace for game_capture source");
                         obs_data_set_string(videoSourceSettings, "rgb10a2_space", "2100pq");
@@ -594,7 +600,7 @@ namespace RePlays.Recorders {
                     Logger.WriteLine("Could not get process exit status: " + ex.ToString());
                 }
 
-                if (captureSettings.useDisplayCapture && !processHasExited) {
+                if (profile.useDisplayCapture && !processHasExited) {
                     Logger.WriteLine("Attempting to use display capture instead");
                     StartDisplayCapture();
                 }
@@ -614,10 +620,10 @@ namespace RePlays.Recorders {
             // TODO: isolate game audio and discord app audio
             // TODO: have user adjustable audio tracks, especially if the user is trying to use more than 6 tracks (6 is the limit)
             //       as of now, if the audio sources exceed 6 tracks, then those tracks will be defaulted to track 6 (index = 5)
-            foreach (var outputDevice in captureSettings.outputDevices) {
+            foreach (var outputDevice in profile.outputDevices) {
                 CreateAudioDeviceSource(outputDevice);
             }
-            foreach (var inputDevice in captureSettings.inputDevices) {
+            foreach (var inputDevice in profile.inputDevices) {
                 CreateAudioDeviceSource(inputDevice);
             }
 
@@ -651,7 +657,7 @@ namespace RePlays.Recorders {
             audioSources.TryAdd(id, source);
             obs_set_output_source((uint)audioSources.Count, source);
             obs_source_set_volume(source, volume / (float)100);
-            if (!captureSettings.separateAudioTracks) {
+            if (!profile.separateAudioTracks) {
                 obs_source_set_audio_mixers(source, 1);
                 return;
             }
@@ -735,18 +741,18 @@ namespace RePlays.Recorders {
             }
 
             obs_data_set_string(videoEncoderSettings, "rate_control", rate_controls[rateControl]);
-            obs_data_set_int(videoEncoderSettings, "bitrate", (uint)captureSettings.bitRate * 1000);
+            obs_data_set_int(videoEncoderSettings, "bitrate", (uint)profile.bitRate * 1000);
 
             switch (rateControl) {
                 case "VBR":
-                    obs_data_set_int(videoEncoderSettings, "max_bitrate", (uint)captureSettings.maxBitRate * 1000);
+                    obs_data_set_int(videoEncoderSettings, "max_bitrate", (uint)profile.maxBitRate * 1000);
                     break;
                 case "CQP":
-                    obs_data_set_int(videoEncoderSettings, "cqp", (uint)captureSettings.cqLevel);
-                    obs_data_set_int(videoEncoderSettings, "qp", (uint)captureSettings.cqLevel); // vaapi's name for it
+                    obs_data_set_int(videoEncoderSettings, "cqp", (uint)profile.cqLevel);
+                    obs_data_set_int(videoEncoderSettings, "qp", (uint)profile.cqLevel); // vaapi's name for it
                     break;
                 case "CRF":
-                    obs_data_set_int(videoEncoderSettings, "crf", (uint)captureSettings.cqLevel);
+                    obs_data_set_int(videoEncoderSettings, "crf", (uint)profile.cqLevel);
                     break;
             }
 
@@ -1025,7 +1031,7 @@ namespace RePlays.Recorders {
             var screenWidth = 1920;
             var screenHeight = 1080;
             // encoders take even sizes only
-            int scaledHeight = Math.Min(captureSettings.resolution, outputHeight) & ~1;
+            int scaledHeight = Math.Min(profile.resolution, outputHeight) & ~1;
             int scaledWidth = Convert.ToInt32(scaledHeight * screenRatio) & ~1;
 #endif
 
@@ -1036,13 +1042,13 @@ namespace RePlays.Recorders {
 #else
                 graphics_module = "libobs-opengl",
 #endif
-                fps_num = (uint)captureSettings.frameRate,
+                fps_num = (uint)profile.frameRate,
                 fps_den = 1,
                 base_width = (uint)(outputWidth > 1 ? outputWidth : screenWidth),
                 base_height = (uint)(outputHeight > 1 ? outputHeight : screenHeight),
 #if WINDOWS
-                output_width = (uint)(outputWidth > 1 ? Convert.ToInt32(captureSettings.resolution * screenRatio) : screenWidth),
-                output_height = (uint)(outputHeight > 1 ? captureSettings.resolution : screenHeight),
+                output_width = (uint)(outputWidth > 1 ? Convert.ToInt32(profile.resolution * screenRatio) : screenWidth),
+                output_height = (uint)(outputHeight > 1 ? profile.resolution : screenHeight),
 #else
                 output_width = (uint)(outputWidth > 1 ? scaledWidth : screenWidth),
                 output_height = (uint)(outputHeight > 1 ? scaledHeight : screenHeight),
@@ -1058,7 +1064,7 @@ namespace RePlays.Recorders {
                 ovi.output_width = Math.Max(64, (ovi.output_width + 32) / 64 * 64);
                 ovi.output_height = Math.Max(16, (ovi.output_height + 8) / 16 * 16);
             }
-            if (captureSettings.captureHdr) {
+            if (profile.captureHdr) {
                 if (WindowService.IsHdrEnabled(windowHandle)) obs_set_video_levels(300, 1000);
             }
             int resetVideoCode = obs_reset_video(ref ovi);

@@ -24,7 +24,7 @@
 
 @{
 	// lets htmx hand the focus back when flipping the toggle re-renders the page around it
-	var toggleId = name == null ? null : $"{name}-toggle";
+	var toggleId = (id ?? name) == null ? null : $"{id ?? name}-toggle";
 }
 
 <label class="label cursor-pointer focus-ring gap-4">
