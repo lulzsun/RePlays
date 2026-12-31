@@ -96,12 +96,18 @@ namespace RePlays.Integrations {
         // salts aren't known yet (their backend fetches on demand and answers 503
         // "retry later"); callers retry with backoff. gone is set when Valve's replay
         // server answers 404 for the metadata itself, which no retry will fix.
-        public static DeadlockMatchInfo TryLoadFromSaltsApi(long matchId, out bool gone) {
+        // retryAfter is set when the api answers 429, to the wait it asks for (zero if none).
+        public static DeadlockMatchInfo TryLoadFromSaltsApi(long matchId, out bool gone, out TimeSpan? retryAfter) {
             gone = false;
+            retryAfter = null;
             string saltsJson;
             try {
                 using var response = httpClient.GetAsync($"https://api.deadlock-api.com/v1/matches/{matchId}/salts").GetAwaiter().GetResult();
                 if (!response.IsSuccessStatusCode) {
+                    if (response.StatusCode == System.Net.HttpStatusCode.TooManyRequests) {
+                        var wait = response.Headers.RetryAfter;
+                        retryAfter = wait?.Delta ?? (wait?.Date - DateTimeOffset.Now) ?? TimeSpan.Zero;
+                    }
                     Logger.WriteLine($"Deadlock metadata: salts lookup for match {matchId} returned {(int)response.StatusCode}; will retry later");
                     return null;
                 }
@@ -155,10 +161,18 @@ namespace RePlays.Integrations {
         // 12 players. ActiveProcess\ActiveUser is the account currently logged in to
         // the Steam client; loginusers.vdf is the fallback when that's unavailable.
         public static uint? GetLocalAccountId() {
+            var ids = GetLocalAccountIds();
+            return ids.Count > 0 ? ids[0] : null;
+        }
+
+        // Every account this machine's Steam knows, the likeliest player first: the one
+        // logged in now, then the most recent login, then the rest of loginusers.vdf.
+        public static List<uint> GetLocalAccountIds() {
+            var ids = new List<uint>();
             try {
                 using var key = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam\ActiveProcess");
                 if (key?.GetValue("ActiveUser") is int activeUser && activeUser > 0) {
-                    return (uint)activeUser;
+                    ids.Add((uint)activeUser);
                 }
             }
             catch (Exception ex) {
@@ -172,11 +186,14 @@ namespace RePlays.Integrations {
                     if (File.Exists(vdf)) {
                         // Blocks look like: "76561198012345678" { ... "MostRecent" "1" ... }
                         var blockPattern = new Regex("\"(\\d{17})\"\\s*\\{([^{}]*)\\}");
+                        var others = new List<uint>();
                         foreach (Match block in blockPattern.Matches(File.ReadAllText(vdf))) {
-                            if (Regex.IsMatch(block.Groups[2].Value, "\"MostRecent\"\\s+\"1\"")) {
-                                return (uint)(long.Parse(block.Groups[1].Value) - Steam64Base);
-                            }
+                            uint id = (uint)(long.Parse(block.Groups[1].Value) - Steam64Base);
+                            if (ids.Contains(id) || others.Contains(id)) continue;
+                            if (Regex.IsMatch(block.Groups[2].Value, "\"MostRecent\"\\s+\"1\"")) ids.Add(id);
+                            else others.Add(id);
                         }
+                        ids.AddRange(others);
                     }
                 }
             }
@@ -184,7 +201,7 @@ namespace RePlays.Integrations {
                 Logger.WriteLine($"Deadlock metadata: could not read loginusers.vdf: {ex.Message}");
             }
 
-            return null;
+            return ids;
         }
 
         private static string GetSteamPath() {
@@ -551,6 +568,7 @@ namespace RePlays.Integrations {
         public DateTime? AnchorStart { get; set; }
         public DateTime? AnchorEnd { get; set; }
         public DateTime CreatedAt { get; set; }
+        public uint? AccountId { get; set; } // the Steam account that played the match
         public DateTime? ApiAttemptedAt { get; set; } // last salts-api fallback attempt, for backoff
         public int ApiAttempts { get; set; }
     }

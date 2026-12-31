@@ -843,6 +843,8 @@ namespace RePlays.Integrations {
             string videoPath = RecordingService.GetCurrentSession()?.VideoSavePath;
             DateTime? anchorStart = matchClockStartWall;
             DateTime? anchorEnd = matchEndWall;
+            // Steam may be on another account by the time the stats arrive
+            uint? accountId = DeadlockMatchMetadata.GetLocalAccountId();
             // Record which match this video holds even before any stats arrive, so
             // the association survives restarts and a lost pending entry.
             awaitingStats = true;
@@ -857,6 +859,7 @@ namespace RePlays.Integrations {
                 VideoPath = videoPath,
                 AnchorStart = anchorStart,
                 AnchorEnd = anchorEnd,
+                AccountId = accountId,
                 CreatedAt = DateTime.Now
             });
 
@@ -883,7 +886,7 @@ namespace RePlays.Integrations {
                         // the recording moved on meanwhile; the sweeper has this match
                         if (cts.IsCancellationRequested) return;
                         if (info != null) {
-                            ApplyMatchMetadata(info, anchorStart, anchorEnd);
+                            ApplyMatchMetadata(info, anchorStart, anchorEnd, accountId);
                             RemovePendingStat(matchId);
                             return;
                         }
@@ -908,8 +911,8 @@ namespace RePlays.Integrations {
         }
 
         // Applies stats/bookmarks to the still-running recording (the live path).
-        private void ApplyMatchMetadata(DeadlockMatchInfo info, DateTime? anchorStart, DateTime? anchorEnd) {
-            var player = FindLocalPlayer(info);
+        private void ApplyMatchMetadata(DeadlockMatchInfo info, DateTime? anchorStart, DateTime? anchorEnd, uint? accountId) {
+            var player = FindLocalPlayer(info, accountId);
             if (player == null) return;
 
             awaitingStats = false;
@@ -943,19 +946,21 @@ namespace RePlays.Integrations {
             Logger.WriteLine($"Deadlock: added {added} kill/death bookmarks from match metadata ({kdaEvents.Count - added} were outside this recording)");
         }
 
-        private static DeadlockMatchPlayer FindLocalPlayer(DeadlockMatchInfo info) {
-            uint? accountId = DeadlockMatchMetadata.GetLocalAccountId();
-            if (accountId == null) {
+        // The account saved when the match ended comes first; the accounts Steam knows
+        // now cover entries queued without one.
+        private static DeadlockMatchPlayer FindLocalPlayer(DeadlockMatchInfo info, uint? playedAs) {
+            var accountIds = DeadlockMatchMetadata.GetLocalAccountIds();
+            if (playedAs != null) accountIds.Insert(0, playedAs.Value);
+            if (accountIds.Count == 0) {
                 Logger.WriteLine("Deadlock: could not determine the local Steam account id; cannot identify the player in the match metadata");
                 return null;
             }
 
-            foreach (var p in info.Players) {
-                if (p.AccountId == accountId.Value) {
-                    return p;
-                }
+            foreach (uint accountId in accountIds) {
+                var player = info.Players.Find(p => p.AccountId == accountId);
+                if (player != null) return player;
             }
-            Logger.WriteLine($"Deadlock: account {accountId} not found among the {info.Players.Count} players of match {info.MatchId}");
+            Logger.WriteLine($"Deadlock: none of this machine's {accountIds.Count} Steam accounts is among the {info.Players.Count} players of match {info.MatchId}");
             return null;
         }
 
@@ -1046,7 +1051,7 @@ namespace RePlays.Integrations {
         // Patches an already-saved video's .metadata and bookmarks (the late path, once
         // the user has opened the match in Deadlock's match history).
         private static void ApplyMatchMetadataToSavedVideo(DeadlockPendingStat entry, DeadlockMatchInfo info) {
-            var player = FindLocalPlayer(info);
+            var player = FindLocalPlayer(info, entry.AccountId);
             if (player == null) {
                 MarkStatsUnavailable(entry.VideoPath);
                 return;
@@ -1235,9 +1240,13 @@ namespace RePlays.Integrations {
         }
 
         // The salts api tends to learn of a match a few minutes after it ends, so it is
-        // asked at these minutes after the match and every half hour from then on: its
-        // lookups that miss their db are rate limited to 3/hour per IP.
+        // asked at these minutes after the match and every half hour from then on.
         private static readonly int[] ApiRetryMinutes = { 3, 6, 10 };
+
+        // The api's rate limit is per IP, so the whole queue shares one wait: a sweep
+        // makes a single lookup, and a 429 holds all of them off for 5 to 30 minutes.
+        private static DateTime apiBlockedUntil;
+        private static int apiRateLimitHits;
 
         private static bool ApiLookupDue(DeadlockPendingStat entry) {
             DateTime now = DateTime.Now;
@@ -1257,6 +1266,7 @@ namespace RePlays.Integrations {
             if (entries.Count == 0) return;
 
             string currentVideo = RecordingService.IsRecording ? RecordingService.GetCurrentSession()?.VideoSavePath : null;
+            bool apiAsked = false;
 
             foreach (var entry in entries) {
                 if (entry.VideoPath == null || !File.Exists(entry.VideoPath)) {
@@ -1275,14 +1285,23 @@ namespace RePlays.Integrations {
 
                 try {
                     var info = DeadlockMatchMetadata.TryLoadFromSteamCache(entry.MatchId, entry.CreatedAt.AddMinutes(-5));
-                    if (info == null && ApiLookupDue(entry)) {
+                    if (info == null && !apiAsked && DateTime.Now >= apiBlockedUntil && ApiLookupDue(entry)) {
+                        apiAsked = true;
+                        info = DeadlockMatchMetadata.TryLoadFromSaltsApi(entry.MatchId, out bool gone, out TimeSpan? retryAfter);
+                        if (retryAfter != null) {
+                            // a refused lookup is not one of the match's own attempts
+                            double minutes = Math.Min(30, 5 * Math.Pow(2, apiRateLimitHits++));
+                            apiBlockedUntil = DateTime.Now.AddMinutes(Math.Clamp(retryAfter.Value.TotalMinutes, minutes, 60));
+                            Logger.WriteLine($"Deadlock: salts api is rate limiting, no lookups until {apiBlockedUntil:t}");
+                            continue;
+                        }
+                        apiRateLimitHits = 0;
                         EditPendingStats(list => {
                             var stored = list.Find(e => e.MatchId == entry.MatchId);
                             if (stored == null) return;
                             stored.ApiAttemptedAt = DateTime.Now;
                             stored.ApiAttempts++;
                         });
-                        info = DeadlockMatchMetadata.TryLoadFromSaltsApi(entry.MatchId, out bool gone);
                         // Valve has nothing for this match (it was never really played),
                         // unless the match is so fresh that the upload may still be coming
                         if (gone && entry.CreatedAt < DateTime.Now.AddHours(-1)) {
