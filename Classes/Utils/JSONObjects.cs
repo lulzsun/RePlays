@@ -57,6 +57,9 @@ namespace RePlays.Utils {
         public long? failedSize { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public DateTime? failedWrite { get; set; }
+        // the user was told that it cannot be read, and asked not to be reminded of it
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? corruptedDismissed { get; set; }
         public GameHistory gameHistory { get; set; }
         // bookmark times are in seconds from the start of the video
         public List<Bookmark> bookmarks { get; set; }

@@ -422,16 +422,27 @@ namespace RePlays.Utils {
 
                 if (!videoList.games.Contains(video.game)) videoList.games.Add(video.game);
 
+                // One that cannot be read is listed whichever game is asked for, as it has no card
+                // to be found by. A file that was written to a moment ago may only not be done yet.
+                bool settled = DateTime.UtcNow - file.LastWriteTimeUtc > TimeSpan.FromMinutes(1);
+                if (video.metadata.duration == 0 && settled) videoList.corrupted.Add(video);
+
                 if (!game.Equals(Path.GetFileName(Path.GetDirectoryName(file.FullName))) && !game.Equals("All Games")) continue;
 
                 string thumbsDir = Path.Combine(file.DirectoryName, ".thumbs");
                 var thumb = thumbnailExtensions.Select(ext => Path.Combine(thumbsDir, fileWithoutExt + ext)).FirstOrDefault(thumbnails.Contains);
                 if (thumb == null) {
                     // with a duration but no fps the marker may only stand for the fps probe
-                    if (failedBefore && !(video.metadata.duration > 0 && video.metadata.fps == 0)) continue;
-                    thumb = GetOrCreateThumbnail(file.FullName, video.metadata.duration);
-                    if (!File.Exists(thumb)) {
-                        if (!FailedBefore(video.metadata, file)) MarkFailed(video.metadata, file);
+                    bool unreadable = failedBefore && !(video.metadata.duration > 0 && video.metadata.fps == 0);
+                    if (!unreadable) {
+                        thumb = GetOrCreateThumbnail(file.FullName, video.metadata.duration);
+                        if (!File.Exists(thumb)) {
+                            if (!FailedBefore(video.metadata, file)) MarkFailed(video.metadata, file);
+                            unreadable = true;
+                        }
+                    }
+                    if (unreadable) {
+                        if (settled && !videoList.corrupted.Contains(video)) videoList.corrupted.Add(video);
                         continue;
                     }
                 }
@@ -444,10 +455,6 @@ namespace RePlays.Utils {
                 else {
                     videoList.clips.Add(video);
                     videoList.clipsSize += video.size;
-                }
-
-                if (video.metadata.duration == 0) {
-                    videoList.corrupted.Add(video);
                 }
             }
             foreach (FileInfo file in Sorted(photos)) {
@@ -929,6 +936,61 @@ namespace RePlays.Utils {
             foreach (string metaFile in metaFilesToDelete) {
                 Logger.WriteLine($"Deleting file: {metaFile}");
                 File.Delete(metaFile);
+            }
+        }
+
+        /// <summary>
+        ///  Notes whether the user asked to hear no more of a video that cannot be read. Written
+        ///  straight to its metadata: an update of it would probe the video again, which takes
+        ///  seconds for a large one that cannot be read.
+        /// </summary>
+        public static void DismissCorrupted(string videoPath, bool dismissed) {
+            lock (_metafileLock) {
+                var metadata = GetMetadata(videoPath);
+                if (metadata == null || (metadata.corruptedDismissed == true) == dismissed) return;
+                metadata.corruptedDismissed = dismissed ? true : null;
+                File.WriteAllText(metadata.filePath, JsonSerializer.Serialize(metadata));
+            }
+        }
+
+        /// <summary>
+        ///  Tries to make a video that cannot be read readable, by having ffmpeg write what it can
+        ///  still make out of it to a new file. That one takes the place of the video, which goes to
+        ///  the recycle bin. A video that was cut off before its index was written has nothing to go by.
+        /// </summary>
+        public static bool RepairVideo(string videoPath) {
+            string repairedPath = Path.Combine(Path.GetDirectoryName(videoPath),
+                Path.GetFileNameWithoutExtension(videoPath) + ".repaired" + Path.GetExtension(videoPath));
+            try {
+                using (var process = ChildProcesses.Start(new ProcessStartInfo {
+                    CreateNoWindow = true,
+                    UseShellExecute = false,
+                    FileName = Path.Join(GetFFmpegFolder(), "ffmpeg"),
+                    Arguments = $"-v error -nostdin -y -err_detect ignore_err -i \"{videoPath}\" -map 0 -c copy \"{repairedPath}\"",
+                })) {
+                    process.WaitForExit();
+                }
+                if (!File.Exists(repairedPath) || GetVideoDuration(repairedPath) <= 0) {
+                    Logger.WriteLine($"Could not repair {videoPath}");
+                    File.Delete(repairedPath);
+                    return false;
+                }
+                RecycleFile(videoPath);
+                File.Move(repairedPath, videoPath);
+                // its file is another one now, so it is probed again the next time it is listed
+                UpdateMetadata(videoPath, metadata => metadata.corruptedDismissed = null);
+                Logger.WriteLine($"Repaired {videoPath}");
+                return true;
+            }
+            catch (Exception ex) {
+                Logger.WriteLine($"Failed to repair {videoPath}, details: {ex.Message}");
+                try {
+                    File.Delete(repairedPath);
+                }
+                catch (IOException) {
+                    // still held by something, and not a video that the list shows
+                }
+                return false;
             }
         }
 

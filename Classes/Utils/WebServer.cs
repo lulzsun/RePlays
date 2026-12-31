@@ -233,12 +233,15 @@ namespace RePlays.Classes.Utils {
                         // The interface names a video by its path inside the plays folder
                         // ("Game/2024_01_01_12_00_00-ses.mp4"). Resolves that to the file, or to null
                         // when it does not name an existing file in there.
-                        static string ResolveVideo(string video) {
+                        // Finding the plays folder looks at the drives, so one who asks about many
+                        // videos finds it once and passes it along, and may do without the look at
+                        // each file, which takes seconds on a slow drive.
+                        static string ResolveVideo(string video, string playsFolder = null, bool mustExist = true) {
                             if (string.IsNullOrWhiteSpace(video)) return null;
-                            var playsFolder = Path.GetFullPath(Functions.GetPlaysFolder());
+                            playsFolder = Path.GetFullPath(playsFolder ?? Functions.GetPlaysFolder());
                             var filePath = Path.GetFullPath(Path.Join(playsFolder, video));
                             var relativePath = Path.GetRelativePath(playsFolder, filePath);
-                            if (relativePath.StartsWith("..") || Path.IsPathRooted(relativePath) || !File.Exists(filePath)) return null;
+                            if (relativePath.StartsWith("..") || Path.IsPathRooted(relativePath) || (mustExist && !File.Exists(filePath))) return null;
                             return filePath;
                         }
 
@@ -287,6 +290,73 @@ namespace RePlays.Classes.Utils {
                             var filePath = ResolveVideo((await context.Request.ReadFormAsync())["video"]);
                             if (filePath != null) Functions.ShowInFileManager(filePath, true);
                             await Respond(context);
+                        });
+
+                        // The videos that cannot be read, in a modal (see CorruptedModal). It pops up by
+                        // itself with the list of videos, and this is its way back in from the page.
+                        routes.MapGet("videos/corrupted", async context => {
+                            // Those of the last list, as finding them again takes as long as the list.
+                            // Not even looked at: on a slow drive that is seconds for each.
+                            var videos = GetLastCorrupted() ?? Functions.GetAllVideos("All Games", "Latest", true).corrupted;
+                            var parameters = new Dictionary<string, object?> { [nameof(videos)] = videos };
+                            await Respond(context, HtmlRendererFactory.RenderHtmlAsync<CorruptedModal>(ParameterView.FromDictionary(parameters)).Result);
+                        });
+
+                        // Its Confirm: without "remind me next time" the videos it listed are not
+                        // brought up again, so that it only pops up for one that is new
+                        routes.MapPost("videos/corrupted", async context => {
+                            var form = await context.Request.ReadFormAsync();
+                            bool remind = form["remind"] == "on";
+                            var playsFolder = Functions.GetPlaysFolder();
+                            foreach (var video in form["listed"]) {
+                                var filePath = ResolveVideo(video, playsFolder, mustExist: false);
+                                if (filePath != null) Functions.DismissCorrupted(filePath, !remind);
+                            }
+                            await Respond(context);
+                        });
+
+                        // A row of it, as it is after what one of its buttons did
+                        async Task RenderCorruptedRow(HttpContext context, string filePath, string state) {
+                            var file = new FileInfo(filePath);
+                            var parameters = new Dictionary<string, object?> {
+                                ["video"] = Path.GetRelativePath(Functions.GetPlaysFolder(), filePath).Replace('\\', '/'),
+                                ["size"] = file.Length,
+                                ["date"] = file.CreationTime,
+                                ["state"] = state,
+                            };
+                            await Respond(context, HtmlRendererFactory.RenderHtmlAsync<CorruptedRow>(ParameterView.FromDictionary(parameters)).Result);
+                        }
+
+                        routes.MapPost("videos/corrupted/repair", async context => {
+                            var filePath = ResolveVideo((await context.Request.ReadFormAsync())["video"]);
+                            if (filePath == null) {
+                                await Respond(context, "");
+                                return;
+                            }
+                            // copies the whole video, which takes minutes for a long one
+                            bool repaired = await Task.Run(() => Functions.RepairVideo(filePath));
+                            if (repaired) {
+                                ForgetCorrupted(filePath);
+                                UpdateVideos();
+                            }
+                            await RenderCorruptedRow(context, filePath, repaired ? "fixed" : "failed");
+                        });
+
+                        routes.MapPost("videos/corrupted/delete", async context => {
+                            var filePath = ResolveVideo((await context.Request.ReadFormAsync())["video"]);
+                            try {
+                                if (filePath != null) Functions.DeleteVideo(filePath);
+                            }
+                            catch (Exception e) {
+                                DisplayModal("Failed to delete video (in use by another process?) \n " + filePath, "Delete Failed", "warning");
+                                Logger.WriteLine($"Failed to delete video: {e.Message}");
+                                await RenderCorruptedRow(context, filePath, null);
+                                return;
+                            }
+                            if (filePath != null) ForgetCorrupted(filePath);
+                            UpdateVideos();
+                            // its row goes with it, and the focus to the one beside it
+                            await Respond(context, "<script>focusModalRow(); document.currentScript.remove();</script>");
                         });
 
                         // Compressing and uploading ask a question first, so each has a GET that

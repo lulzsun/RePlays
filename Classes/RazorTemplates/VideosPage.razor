@@ -42,16 +42,6 @@
 			</script>
 			<div class="flex flex-col h-full">
 				<main class="flex-1 overflow-y-auto p-3 sm:p-5 scroll-smooth">
-					@{ var corrupted = videos.Where(videoList.corrupted.Contains).ToList(); }
-					@if (corrupted.Count > 0) {
-						<div role="alert" class="alert alert-warning mb-5">
-							<div>
-								<div class="font-bold" hx-t="videos.corrupted" hx-t-vals="@JsonSerializer.Serialize(new { n = corrupted.Count })" hx-ext="i18n" />
-								<div class="text-xs" hx-t="videos.corrupted.hint" hx-ext="i18n" />
-								<div class="text-xs pt-1">@string.Join(", ", corrupted.Select(v => $"{v.game}/{v.fileName}"))</div>
-							</div>
-						</div>
-					}
 					@* a tick changes how many are selected, which the count in the header shows *@
 					<div id="@(type)List" onchange="selectVideos('@type');" class="gap-3 sm:gap-8 grid grid-flow-row grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
 						@foreach (var video in videos) {
@@ -72,3 +62,9 @@
 @Page("sessions", videoList.sessions, videoList.sessionsSize)
 @Page("clips", videoList.clips, videoList.clipsSize)
 @Page("photos", videoList.photos, videoList.photosSize)
+
+@* They stay behind the bell, which is the way back to them, and pop up by themselves only
+   when there is one that the user was not told of yet. *@
+@if (WebInterface.NotifyCorrupted(videoList.corrupted)) {
+	<CorruptedModal videos="@videoList.corrupted" />
+}

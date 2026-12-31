@@ -79,9 +79,11 @@
                the menu stays open by. *@
             <div id="toast-container" class="order-2 flex-1 min-w-28 grid-cols-[auto_minmax(0,1fr)] items-center overflow-hidden max-sm:order-4 max-sm:basis-full">
                 <div id="toast-list" class="col-start-2 row-start-1 flex min-w-0 gap-2 overflow-hidden [&>*]:shrink-0"
-                     onmousedown="event.preventDefault();" />
+                     onmousedown="event.preventDefault();"
+                     onfocusout="setTimeout(() => { if (!this.parentElement.contains(document.activeElement)) document.getElementById('toast-menu').open = false; });" />
+                @* one that can be opened (see Toast.razor) takes the focus without a cursor, and is still the menu *@
                 <details id="toast-menu" class="dropdown col-start-2 row-start-1 justify-self-end"
-                         onfocusout="setTimeout(() => { if (!this.contains(document.activeElement)) this.open = false; });">
+                         onfocusout="setTimeout(() => { if (!this.contains(document.activeElement) && !document.getElementById('toast-list').contains(document.activeElement)) this.open = false; });">
                     <summary class="btn btn-square relative focusable" hx-t-title="toast.all" hx-ext="i18n">
                         <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7" />
@@ -100,7 +102,7 @@
                         const bar = document.getElementById('toast-container'), list = document.getElementById('toast-list'), menu = document.getElementById('toast-menu');
                         const fit = () => {
                             if (menu.open) return;
-                            const first = document.getElementById('toast-id-Recording') ?? list.firstElementChild;
+                            const first = document.getElementById('toast-id-Recording') ?? list.querySelector(':scope > :not([data-minimized])');
                             if (first !== null) sizes.observe(first);
                             const middle = first === null ? 0 : innerWidth / 2 - bar.getBoundingClientRect().left - first.offsetWidth / 2;
                             bar.style.paddingLeft = Math.max(0, Math.min(middle, bar.clientWidth - (first?.offsetWidth ?? 0))) + 'px';

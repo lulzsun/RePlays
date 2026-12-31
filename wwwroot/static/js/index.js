@@ -84,6 +84,23 @@ function goBack() {
   return true;
 }
 
+// A row of a modal that was replaced or removed took the focus with it. Without a cursor it goes
+// to the row given, or to the one that was next to the removed one, or to the modal's last button.
+let modalRowNext = null;
+function focusModalRow(row) {
+  const next = row ?? modalRowNext;
+  modalRowNext = null;
+  // once the swap is done with: the old row still has the focus while its script runs
+  setTimeout(() => {
+    const dialog = [...document.querySelectorAll('dialog[open]')].pop();
+    const lost = document.activeElement === document.body || document.activeElement === dialog;
+    if (document.documentElement.dataset.input === 'pointer' || !lost) return;
+    $sn.makeFocusable();
+    const target = (next?.isConnected ? next.querySelector('.focusable') : null) ?? [...(dialog?.querySelectorAll('.focusable') ?? [])].pop();
+    target?.focus();
+  }, 50);
+}
+
 // Without a cursor a video card is a single stop, as in a console's album, and what its tick and
 // its menu do is on buttons instead: S, F and O on the keyboard, X, Y and + on a pad. Says whether
 // a card had the focus for the button to act on.
@@ -168,8 +185,9 @@ window.addEventListener('load', async function () {
     // The settings and a modal's fields are a list of rows, but the controls at the end of the
     // rows do not line up as one: a field or a slider is not straight below a button, and going
     // by geometry alone steps over it. So up and down take such rows in the order they are in.
+    // Not a form whose rows do line up (data-grid), where up and down keep to their column.
     document.addEventListener('sn:willmove', function (e) {
-      const list = e.target.closest('#settings-form [role=tabpanel], #modal-container form');
+      const list = e.target.closest('#settings-form [role=tabpanel], #modal-container form:not([data-grid])');
       if (list === null || (e.detail.direction !== 'up' && e.detail.direction !== 'down')) return;
 
       const rows = [...list.querySelectorAll('.focusable')].filter(isNavigable);
@@ -216,7 +234,11 @@ function isNavigable(elem) {
   // An open menu floats over the rest of the page, and spatial navigation only compares
   // geometry, so a control painted underneath it can be the nearest candidate. While a
   // dropdown is open its own entries are the only thing to move between.
-  if (navigationScope.dropdown !== null) return navigationScope.dropdown.contains(elem);
+  // The bell's entries are the notifications, which hang beside it rather than inside it.
+  if (navigationScope.dropdown !== null) {
+    return navigationScope.dropdown.contains(elem)
+      || (navigationScope.dropdown.id === 'toast-menu' && elem.closest('#toast-list') !== null);
+  }
 
   // a video card is one stop without a cursor; see videoAction for its tick and its menu
   if (!navigationScope.pointer && elem.matches('.video-card > input, .video-card summary')) return false;

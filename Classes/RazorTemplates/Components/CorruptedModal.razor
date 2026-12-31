@@ -1,0 +1,51 @@
+@using RePlays.Utils
+
+@code {
+    public Guid id = Guid.NewGuid();
+    /// <summary> The videos that cannot be read. </summary>
+    [Parameter]
+    public List<Video> videos { get; set; }
+}
+
+@* The videos that cannot be read, each to show in its folder, try to fix or delete. Confirm tells
+   the server whether to bring them up again the next time RePlays starts (see /videos/corrupted). *@
+<div hx-swap-oob="beforeend:#modal-container">
+    <dialog id="modal-@id" class="modal corrupted-modal" onclose="this.remove();">
+        @* A row's request passes through here too, and leaves the dialog open. Its rows line up,
+           so up and down go from one video to the next (data-grid, see index.js). *@
+        <form method="dialog" data-grid class="modal-box max-w-2xl" hx-post="/videos/corrupted" hx-swap="none"
+              hx-on--before-request="if (event.target === this) this.closest('dialog').close();">
+            <h3 class="flex items-center gap-2 text-lg font-bold">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 shrink-0 text-warning" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
+                <span hx-t="videos.corrupted.title" hx-ext="i18n" />
+            </h3>
+            <p class="py-4" hx-t="videos.corrupted.hint" hx-ext="i18n" />
+            <ul class="flex max-h-72 flex-col gap-2 overflow-y-auto">
+                @foreach (var video in videos) {
+                    <CorruptedRow video="@($"{video.game}/{video.fileName}")" size="@video.size" date="@video.date" />
+                }
+            </ul>
+            <div class="modal-action items-center justify-between">
+                <label class="label cursor-pointer gap-2">
+                    <input name="remind" type="checkbox" class="checkbox focusable" />
+                    <span class="label-text" hx-t="videos.corrupted.remind" hx-ext="i18n" />
+                </label>
+                <button class="btn btn-primary focusable" hx-t="modal.confirm" hx-ext="i18n" />
+            </div>
+        </form>
+        <form method="dialog" class="modal-backdrop">
+            <button>close</button>
+        </form>
+        @* inside the dialog, so that it leaves with it *@
+        <script>
+            // one that is still up is older than this one
+            document.querySelectorAll(".corrupted-modal:not(#modal-@id)").forEach(dialog => dialog.close());
+            document.querySelector("#modal-@id").showModal();
+            if (window.$sn !== undefined) $sn.makeFocusable();
+            // what opened it may be out of sight again, and have taken the focus with it
+            if (document.documentElement.dataset.input !== 'pointer') document.querySelector("#modal-@id .focusable").focus();
+        </script>
+    </dialog>
+</div>

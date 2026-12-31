@@ -1,0 +1,51 @@
+@using RePlays.Utils
+@using System.Text.Json
+
+@code {
+    /// <summary> The video's path inside the plays folder, e.g. "Game/2024_01_01_12_00_00-ses.mp4" </summary>
+    [Parameter]
+    public string video { get; set; }
+    [Parameter]
+    public long size { get; set; }
+    [Parameter]
+    public DateTime date { get; set; }
+    /// <summary> What trying to fix it came to: "fixed", "failed", or null while it was not tried. </summary>
+    [Parameter]
+    public string state { get; set; }
+}
+
+@* A row of CorruptedModal. Its buttons answer with the row as it is afterwards, which takes its
+   place: nothing once the video is deleted. The row is marked .htmx-request meanwhile. *@
+<li class="group/row flex items-center gap-2 rounded bg-base-200 px-3 py-2">
+    @if (state != "fixed") {
+        @* the videos that the modal's own request is about (see its remind checkbox) *@
+        <input type="hidden" name="listed" value="@video" />
+    }
+    <div class="min-w-0 flex-1">
+        <div class="truncate font-semibold" title="@video">@video</div>
+        <div class="text-xs opacity-70">
+            <time datetime="@date.ToString("s")" hx-ext="i18n" /> | @Functions.GetReadableFileSize(size)
+            @if (state == "fixed") {
+                <span class="ml-1 text-success font-semibold" hx-t="videos.corrupted.fixed" hx-ext="i18n" />
+            }
+            else if (state == "failed") {
+                <span class="ml-1 text-warning font-semibold" hx-t="videos.corrupted.fixFailed" hx-ext="i18n" />
+            }
+        </div>
+    </div>
+    <span class="loading loading-spinner loading-sm hidden group-[.htmx-request]/row:inline-block"></span>
+    <div class="flex shrink-0 gap-1 group-[.htmx-request]/row:pointer-events-none group-[.htmx-request]/row:opacity-50"
+         hx-vals="@JsonSerializer.Serialize(new { video })" hx-target="closest li" hx-swap="outerHTML" hx-indicator="closest li">
+        <button type="button" class="btn btn-xs focusable" hx-post="/videos/show" hx-swap="none" hx-t="videos.card.showInFolder" hx-ext="i18n" />
+        @if (state != "fixed") {
+            <button type="button" class="btn btn-xs focusable" hx-post="/videos/corrupted/repair" hx-t="videos.corrupted.fix" hx-ext="i18n" />
+            @* the row goes with its video, so the focus is to move on to the one beside it *@
+            <button type="button" class="btn btn-xs btn-error focusable" hx-post="/videos/corrupted/delete" hx-t="videos.card.delete" hx-ext="i18n"
+                    hx-on--before-request="modalRowNext = this.closest('li').nextElementSibling ?? this.closest('li').previousElementSibling;" />
+        }
+    </div>
+    @if (state != null) {
+        @* this row took the place of the one that had the focus *@
+        <script>focusModalRow(document.currentScript.closest('li'));</script>
+    }
+</li>

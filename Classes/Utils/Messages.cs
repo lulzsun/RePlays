@@ -154,6 +154,47 @@ namespace RePlays.Utils {
             return html;
         }
 
+        // the videos that cannot be read which the interface has been told of since RePlays started
+        static readonly HashSet<string> corruptedNoticed = new(StringComparer.OrdinalIgnoreCase);
+        // those of the last list of videos, which finding again means going through all of them
+        static List<Video> lastCorrupted;
+
+        public static List<Video> GetLastCorrupted() {
+            lock (corruptedNoticed) return lastCorrupted?.ToList();
+        }
+
+        /// <summary> Takes a video that was fixed or deleted off them, ahead of the next list. </summary>
+        public static void ForgetCorrupted(string videoPath) {
+            lock (corruptedNoticed) {
+                lastCorrupted?.RemoveAll(video => string.Equals(video.fileName, System.IO.Path.GetFileName(videoPath), StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(video.game, System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(videoPath)), StringComparison.OrdinalIgnoreCase));
+            }
+        }
+
+        /// <summary>
+        ///  Keeps a notification behind the bell for as long as there are videos that cannot be read.
+        ///  Returns whether they are to pop up as well: when one of them is new since RePlays
+        ///  started, and the user did not ask to hear no more of it (see /videos/corrupted).
+        /// </summary>
+        public static bool NotifyCorrupted(List<Video> corrupted) {
+            lock (corruptedNoticed) lastCorrupted = corrupted.ToList();
+            bool shown;
+            lock (toastList) shown = toastList.ContainsKey("Corrupted");
+            if (corrupted.Count > 0) {
+                DisplayToast("Corrupted", "Click to review", "videos.corrupted", title_vals: JsonSerializer.Serialize(new { n = corrupted.Count }),
+                    hx_get: "/videos/corrupted", minimized: true);
+            }
+            else if (shown) DestroyToast("Corrupted");
+
+            lock (corruptedNoticed) {
+                bool notice = false;
+                foreach (var video in corrupted) {
+                    if (corruptedNoticed.Add($"{video.game}/{video.fileName}") && video.metadata.corruptedDismissed != true) notice = true;
+                }
+                return notice;
+            }
+        }
+
         public static void UpdateSettings() {
             SendWebSocketMessage(string.Concat(settingsPages.Keys.Select(RenderSettingsTab)));
         }
@@ -179,14 +220,20 @@ namespace RePlays.Utils {
             }
         }
 
-        public static void DisplayToast(string id, string context, string title = "Title", string icon = "none", long progress = 0, long progressMax = 0) {
+        /// <param name="hx_get">Route that a click on it asks.</param>
+        /// <param name="minimized">Only found behind the bell.</param>
+        public static void DisplayToast(string id, string context, string title = "Title", string icon = "none", long progress = 0, long progressMax = 0,
+                string title_vals = null, string hx_get = null, bool minimized = false) {
             var parameters = new Dictionary<string, object?> {
                 [nameof(id)] = id,
                 [nameof(context)] = context,
                 [nameof(title)] = title,
                 [nameof(icon)] = icon,
                 [nameof(progress)] = progress,
-                [nameof(progressMax)] = progressMax
+                [nameof(progressMax)] = progressMax,
+                [nameof(title_vals)] = title_vals,
+                [nameof(hx_get)] = hx_get,
+                [nameof(minimized)] = minimized,
             };
             var html = HtmlRendererFactory.RenderHtmlAsync<Toast>(ParameterView.FromDictionary(parameters)).Result;
 
