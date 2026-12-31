@@ -109,17 +109,35 @@ const secondsToHHMMSS = function (seconds) {
 }
 
 // Whether the video is waiting on its file: opening it, seeking in it, or having played past what
-// has loaded. The spinner over the video shows by this.
+// has loaded. The spinner over the video shows by this. A video can call itself ready before
+// there is anything to see, so it also counts as waiting until its first frame is on screen, and
+// for as long as it stands still where it should be playing.
+let framePending = false;
+let stillTicks = 0, stillTime = 0;
 const updateBuffering = function () {
-  const waiting = videoElement.hasAttribute('src') && videoElement.error === null &&
-    (videoElement.seeking || videoElement.readyState < 2 ||
-      (videoElement.readyState < 3 && !videoElement.paused && !videoElement.ended));
+  const video = videoElement;
+  // a browser that holds off loading until play is pressed (a phone) is not waiting on anything
+  const idle = video.paused && video.networkState === HTMLMediaElement.NETWORK_IDLE;
+  const waiting = video.hasAttribute('src') && video.error === null &&
+    (video.seeking || (!idle && (framePending || video.readyState < 2)) ||
+      (!video.paused && !video.ended && (video.readyState < 3 || stillTicks >= 2)));
   if (waiting) playerElement.dataset.buffering = '';
   else delete playerElement.dataset.buffering;
 }
-for (const type of ['loadstart', 'loadeddata', 'waiting', 'seeking', 'seeked', 'canplay', 'playing', 'pause', 'ended', 'error', 'emptied']) {
+videoElement.addEventListener('loadstart', () => {
+  framePending = 'requestVideoFrameCallback' in videoElement;
+  if (framePending) videoElement.requestVideoFrameCallback(() => { framePending = false; updateBuffering(); });
+});
+for (const type of ['loadstart', 'loadeddata', 'waiting', 'seeking', 'seeked', 'canplay', 'playing', 'pause', 'ended', 'error', 'emptied', 'suspend']) {
   videoElement.addEventListener(type, updateBuffering);
 }
+setInterval(() => {
+  const still = !videoElement.paused && !videoElement.ended && videoElement.currentTime === stillTime;
+  stillTime = videoElement.currentTime;
+  const was = stillTicks >= 2;
+  stillTicks = still ? stillTicks + 1 : 0;
+  if (was !== stillTicks >= 2) updateBuffering();
+}, 250);
 
 const handleVideoPlaying = function () {
   const time = videoElement.currentTime, duration = videoElement.duration || 0;
