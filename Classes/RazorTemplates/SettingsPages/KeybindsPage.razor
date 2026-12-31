@@ -21,9 +21,10 @@
 			<span class="label-text font-semibold w-48 shrink-0" hx-t="@($"settings.keybinds.action.{keybind.Key}")" hx-ext="i18n" />
 			@* Clicking starts listening and leaving stops it. The id lets htmx hand focus back after
 			   the re-render that follows a click; the listening look depends on that focus, so it
-			   ends with it without another round trip. *@
+			   ends with it without another round trip. data-listening keeps the pad's buttons from
+			   working the interface while they are being bound (see gamepad.js). *@
 			<button id="@($"keybind-{keybind.Key}")" hx-put="@route" hx-trigger="click, blur" hx-swap="none"
-					hx-vals='js:{editing: event.type === "click"}'
+					hx-vals='js:{editing: event.type === "click"}' data-listening="@(listening ? "" : null)"
 					class="btn btn-xs flex-1 focusable group @(listening ? "focus:bg-yellow-600 focus:border-yellow-600 focus:text-white" : "")">
 				<span class="@(listening ? "group-focus:hidden" : "")">
 					@if (keybind.Value.keys == null || keybind.Value.keys.Length == 0) {

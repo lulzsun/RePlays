@@ -45,6 +45,9 @@ namespace RePlays.Services {
             globalHook.MousePressed += OnMousePressed;
             globalHook.MouseReleased += OnMouseReleased;
             globalHook.RunAsync(GlobalHookType.All, true);
+
+            // a pad's buttons are keys like any other, read apart from the hook
+            GamepadService.Start(OnInputPressed, OnInputReleased);
         }
 
         private static void OnKeyPressed(object? sender, KeyboardHookEventArgs e) {
@@ -131,6 +134,7 @@ namespace RePlays.Services {
         public static void Stop() {
             Logger.WriteLine("Stopping KeybindService...");
 
+            GamepadService.Stop();
             keybinds.Clear();
             globalHook.KeyPressed -= OnKeyPressed;
             globalHook.KeyReleased -= OnKeyReleased;

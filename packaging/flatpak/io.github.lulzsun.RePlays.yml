@@ -14,7 +14,8 @@ finish-args:
   # game windows are found through X11 (Xwayland), and the interface's window falls back to it
   - --socket=x11
   - --socket=pulseaudio
-  - --device=dri
+  # the GPU, and the gamepads read for keybinds: an older flatpak knows no --device=input
+  - --device=all
   # the gamescope stream is read straight from PipeWire, a gamescope session has no portal
   - --filesystem=xdg-run/pipewire-0
   - --filesystem=xdg-videos

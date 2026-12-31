@@ -72,7 +72,7 @@ const Gamepad = {
     }
     const direction = { 12: 'up', 13: 'down', 14: 'left', 15: 'right' }[buttonIndex];
     if (repeat) {
-      if (direction !== undefined) this.move(direction);
+      if (direction !== undefined && !this.binding()) this.move(direction);
       return true;
     }
     this.buttons[buttonIndex] = false;
@@ -90,7 +90,17 @@ const Gamepad = {
     if (!stepperControl(direction) && !photoControl(direction) && !playerControl(direction)) SpatialNavigation.move(direction);
   },
 
+  // A keybind that is listening has the focus: the app reads the pad itself for the buttons to
+  // bind, so they do nothing here.
+  binding: function () {
+    return document.activeElement?.dataset?.listening !== undefined;
+  },
+
   buttonPressed: function (buttonIndex) {
+    if (this.binding()) {
+      this.buttons[buttonIndex] = true;
+      return;
+    }
     if (this.buttons[buttonIndex] === true) {
       switch (buttonIndex) {
         case 12:

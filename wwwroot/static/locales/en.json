@@ -126,7 +126,7 @@
     },
     "keybinds": {
       "title": "Keybinds",
-      "desc": "Click a keybind, then press the keys it should use.",
+      "desc": "Click a keybind, then press the keys or controller buttons it should use.",
       "none": "None",
       "listening": "Press any key...",
       "enable": "Enable",
