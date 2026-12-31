@@ -205,9 +205,9 @@
       "team": "RePlays Team",
       "team.contributors": "Contributors:",
       "libraries": "External libraries",
+      "changelog.open": "Show Changelog",
       "license": "License",
       "license.open": "Open License"
-      "changelog.open": "Show Changelog",
     }
   },
   "videos": {
@@ -310,8 +310,6 @@
     "confirm": "Confirm",
     "cancel": "Cancel"
   },
-  "toast": {
-    "recording": "Recording",
   "changelog": {
     "title": "Changelog",
     "new": "What's New",
@@ -320,6 +318,8 @@
     "fix": "Fix",
     "perf": "Faster"
   },
+  "toast": {
+    "recording": "Recording",
     "recording.stop": "Stop",
     "screenshot": "Screenshot saved",
     "all": "Notifications"
