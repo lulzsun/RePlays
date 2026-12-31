@@ -18,6 +18,7 @@ import decky
 
 APP_ID = "io.github.lulzsun.RePlays"
 URL = "http://127.0.0.1:3001/"
+SETTINGS = os.path.join(decky.DECKY_USER_HOME, ".var", "app", APP_ID, "config", "RePlays", "userSettings.json")
 
 
 def _env() -> dict:
@@ -67,6 +68,15 @@ def _recording(action: str | None = None) -> dict:
         return {"recording": False, "game": None, "seconds": 0}
 
 
+def _starts_with_system() -> bool:
+    """RePlays's own setting for it, which is on until it is turned off."""
+    try:
+        with open(SETTINGS, encoding="utf-8") as file:
+            return json.load(file)["generalSettings"]["launchStartup"] is not False
+    except Exception:
+        return True
+
+
 def _is_installed() -> bool:
     flatpak = _flatpak()
     if not flatpak:
@@ -79,15 +89,27 @@ class Plugin:
     process: subprocess.Popen | None = None
 
     watcher: asyncio.Task | None = None
+    starter: asyncio.Task | None = None
 
     async def _main(self):
-        self.watcher = asyncio.get_running_loop().create_task(self._watch())
-        await self.start()
+        loop = asyncio.get_running_loop()
+        self.watcher = loop.create_task(self._watch())
+        if _starts_with_system():
+            self.starter = loop.create_task(self._start_with_system())
 
     async def _unload(self):
-        if self.watcher:
-            self.watcher.cancel()
+        for task in (self.watcher, self.starter):
+            if task:
+                task.cancel()
         await self.stop()
+
+    async def _start_with_system(self):
+        """Starts RePlays as the system comes up. Decky loads its plugins while the session is
+        still starting, when RePlays may not start in it yet, so it is tried again for a while."""
+        for _ in range(18):
+            if await self.start():
+                return
+            await asyncio.sleep(10)
 
     async def _watch(self):
         """Tells the frontend when a recording starts or ends, for it to show a notification."""
@@ -137,9 +159,17 @@ class Plugin:
             if await loop.run_in_executor(None, _is_running):
                 return True
             if self.process.poll() is not None:
-                decky.logger.error("RePlays exited with code %s", self.process.returncode)
+                decky.logger.error("RePlays exited with code %s: %s", self.process.returncode, self._last_output())
                 return False
         return False
+
+    @staticmethod
+    def _last_output() -> str:
+        try:
+            with open(os.path.join(decky.DECKY_PLUGIN_LOG_DIR, "replays.log"), encoding="utf-8", errors="replace") as log:
+                return " | ".join(log.read().strip().splitlines()[-5:])
+        except Exception:
+            return ""
 
     async def stop(self) -> bool:
         """Stops RePlays if this plugin started it."""
