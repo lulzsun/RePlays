@@ -966,7 +966,7 @@ namespace RePlays.Utils {
                     CreateNoWindow = true,
                     UseShellExecute = false,
                     FileName = Path.Join(GetFFmpegFolder(), "ffmpeg"),
-                    Arguments = $"-v error -nostdin -y -err_detect ignore_err -i \"{videoPath}\" -map 0 -c copy \"{repairedPath}\"",
+                    Arguments = $"-v error -nostdin -y -err_detect ignore_err -fflags +discardcorrupt -i \"{videoPath}\" -map 0 -c copy \"{repairedPath}\"",
                 })) {
                     process.WaitForExit();
                 }

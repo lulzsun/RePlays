@@ -420,6 +420,15 @@ namespace RePlays.Recorders {
                 // SETUP OUTPUT SETTINGS
                 IntPtr outputSettings = obs_data_create();
                 obs_data_set_string(outputSettings, "path", outputPath);
+                // The muxer reads its flags from the output. Written in fragments, a recording
+                // that is cut off can still be read up to its last one.
+                // See https://github.com/obsproject/obs-studio/blob/9d2715fe72849bb8c1793bb964ba3d9dc2f189fe/UI/window-basic-main-outputs.cpp#L1310C1-L1310C1
+                bool isFragmented = captureSettings.fileFormat.format.StartsWith("fragmented", StringComparison.OrdinalIgnoreCase);
+                if (isFragmented && captureSettings.rateControl != "Lossless") {
+                    string muxFrag = "movflags=frag_keyframe+empty_moov+delay_moov";
+                    obs_data_set_string(outputSettings, "muxer_settings", muxFrag);
+                    Logger.WriteLine("Muxer flags: " + muxFrag);
+                }
                 obs_output_update(output, outputSettings);
                 obs_data_release(outputSettings);
             }
@@ -754,16 +763,6 @@ namespace RePlays.Recorders {
                 case "CRF":
                     obs_data_set_int(videoEncoderSettings, "crf", (uint)profile.cqLevel);
                     break;
-            }
-
-            // See https://github.com/obsproject/obs-studio/blob/9d2715fe72849bb8c1793bb964ba3d9dc2f189fe/UI/window-basic-main-outputs.cpp#L1310C1-L1310C1
-            bool is_fragmented = format.StartsWith("fragmented", StringComparison.OrdinalIgnoreCase);
-            bool is_lossless = rateControl == "Lossless";
-
-            if (is_fragmented && !is_lossless) {
-                string mux_frag = "movflags=frag_keyframe+empty_moov+delay_moov";
-                obs_data_set_string(videoEncoderSettings, "muxer_settings", mux_frag);
-                Logger.WriteLine("Video Encoder muxer flags: " + mux_frag);
             }
 
             IntPtr encoderPtr = obs_video_encoder_create(videoEncoderIds[encoder], "Replays Recorder", videoEncoderSettings, IntPtr.Zero);
