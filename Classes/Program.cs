@@ -100,6 +100,7 @@ namespace RePlays {
 
             SettingsService.LoadSettings();
             Updater.ApplyBuildChannel();
+            Changelog.NoticeUpdate();
             SettingsService.UpdateGpuManufacturer();
             SettingsService.SaveSettings();
             StorageService.ManageStorage();

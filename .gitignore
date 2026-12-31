@@ -248,3 +248,6 @@ Classes/WindowsInterface.resx
 win-capture/compatibility.json
 win-capture/meta.json
 win-capture/package.json
+
+# written by the release workflows, bundled with the app as its changelog
+/changelog.md

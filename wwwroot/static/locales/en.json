@@ -207,6 +207,7 @@
       "libraries": "External libraries",
       "license": "License",
       "license.open": "Open License"
+      "changelog.open": "Show Changelog",
     }
   },
   "videos": {
@@ -311,6 +312,14 @@
   },
   "toast": {
     "recording": "Recording",
+  "changelog": {
+    "title": "Changelog",
+    "new": "What's New",
+    "empty": "Nothing to show.",
+    "feat": "New",
+    "fix": "Fix",
+    "perf": "Faster"
+  },
     "recording.stop": "Stop",
     "screenshot": "Screenshot saved",
     "all": "Notifications"

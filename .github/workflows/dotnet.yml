@@ -79,6 +79,21 @@ jobs:
       - name: output
         run: echo ${{steps.previoustag.outputs.tag}} ${{steps.semvers.outputs.patch}}
 
+      # every commit since the latest stable release, bundled with the app as its changelog, and
+      # the ones a user would notice, for the notes of the release. made here because
+      # this is the job with the whole history checked out
+      - name: Write changelog
+        run: |
+          bash .github/scripts/changelog.sh "${{ steps.previoustag.outputs.stable }}" > changelog.md
+          bash .github/scripts/changelog.sh --notes "${{ steps.previoustag.outputs.stable }}" > notes.md
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: changelog
+          path: |
+            changelog.md
+            notes.md
+
   build:
     needs: prep
     if: ${{ !inputs.flatpak_only }}
@@ -102,6 +117,12 @@ jobs:
       # vpk (velopack) is pinned in .config/dotnet-tools.json and run by the publish
       - name: Restore dotnet tools
         run: dotnet tool restore
+
+      # changelog.md is published next to the app, notes.md is for the release
+      - name: Get changelog
+        uses: actions/download-artifact@v4
+        with:
+          name: changelog
 
       # the previous full package is what the delta package is built against. with --pre
       # the newest version across the stable and nightly releases is taken, the same set
@@ -167,23 +188,25 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      # the notes list everything since the latest stable release. they are generated
-      # here rather than by the release step because the range ends at the nightly
-      # tag, which only points at this build after the step above, and because the
-      # previous tag is given explicitly: left to pick it, GitHub took the tag of the
-      # "libobs" release and the notes shrank to the few commits since it
+      # the notes list the commits since the latest stable release (see the prep job).
+      # GitHub's own generated notes only list pull requests, and most changes here
+      # are plain commits
       - name: Write release notes
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           STABLE: ${{ needs.prep.outputs.stable }}
         run: |
-          args=(-f tag_name=nightly)
-          if [[ -n "$STABLE" ]]; then args+=(-f "previous_tag_name=$STABLE"); fi
-          echo "Nightly release, built with the latest and potentially breaking changes, test at your own risk." > notes.md
-          echo >> notes.md
-          gh api --method POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" "${args[@]}" --jq .body >> notes.md
-          gh release edit nightly --notes-file notes.md
+          {
+            echo "Nightly release, built with the latest and potentially breaking changes, test at your own risk."
+            echo
+            cat notes.md
+            if [[ -n "$STABLE" ]]; then
+              echo
+              echo "**Full Changelog**: https://github.com/$GITHUB_REPOSITORY/compare/$STABLE...nightly"
+            fi
+          } > body.md
+          gh release edit nightly --notes-file body.md
 
       # releases.win.json now only lists the new version, so every other package is
       # unreachable and just takes up space. matching on the name rather than the
@@ -256,6 +279,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      # published next to the app by build.sh
+      - name: Get changelog
+        uses: actions/download-artifact@v4
+        with:
+          name: changelog
 
       # the build sandbox needs user namespaces, which the runner's AppArmor profile denies
       - name: Install flatpak-builder

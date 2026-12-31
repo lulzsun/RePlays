@@ -170,6 +170,10 @@
       </ResolvedFileToPublish>
     </ItemGroup>
 
+    <!-- what changed up to this build, written by the workflows (see .github/scripts/changelog.sh).
+         a build made by hand has none, and the app does without -->
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\changelog.md" DestinationFolder="$(PublishDir)" Condition="Exists('$(MSBuildProjectDirectory)\changelog.md')" />
+
     <!-- Include a copy of the app's license -->
     <ItemGroup>
       <_license Include="$(MSBuildProjectDirectory)\LICENSE" />

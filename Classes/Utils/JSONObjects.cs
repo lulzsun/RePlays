@@ -152,6 +152,8 @@ namespace RePlays.Utils {
         public string currentVersion { get { return Updater.currentVersion; } }
         public string latestVersion { get { return Updater.latestVersion; } }
         private Device _device = new();
+        // the commit of the build whose changelog the user last saw (see Changelog)
+        public string changelogSeen { get; set; } = "";
         public Device device { get { return _device; } set { _device = value; } }
         private string _language = "en";
         public string language { get { return _language; } set { _language = value; } }

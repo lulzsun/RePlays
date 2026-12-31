@@ -220,6 +220,22 @@ namespace RePlays.Utils {
             }
         }
 
+        /// <param name="update">Brought up by an update rather than asked for.</param>
+        public static void DisplayChangelog(List<ChangelogEntry> entries, bool update = false) {
+            var html = RenderChangelog(entries, update);
+            if (!SendWebSocketMessage(html)) {
+                lock (modalList) modalList.Add(html);
+            }
+        }
+
+        public static string RenderChangelog(List<ChangelogEntry> entries, bool update = false) {
+            var parameters = new Dictionary<string, object?> {
+                [nameof(entries)] = entries,
+                [nameof(update)] = update,
+            };
+            return HtmlRendererFactory.RenderHtmlAsync<ChangelogModal>(ParameterView.FromDictionary(parameters)).Result;
+        }
+
         /// <param name="hx_get">Route that a click on it asks.</param>
         /// <param name="minimized">Only found behind the bell.</param>
         public static void DisplayToast(string id, string context, string title = "Title", string icon = "none", long progress = 0, long progressMax = 0,

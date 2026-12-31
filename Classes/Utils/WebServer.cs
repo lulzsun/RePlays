@@ -858,6 +858,18 @@ namespace RePlays.Classes.Utils {
                             }
                             if (body.ContainsKey("renderCustomFps")) {
                                 clipSettings.renderCustomFps = uint.TryParse(body["renderCustomFps"]?.ToString(), out var fps) && fps > 0 ? fps : null;
+                        // The changelog of this build in a modal (see ChangelogModal), which an update
+                        // brings up by itself with what is new
+                        routes.MapGet("changelog", async context => {
+                            await Respond(context, RenderChangelog(Changelog.All()));
+                        });
+
+                        // Sent by that modal as it closes
+                        routes.MapPost("changelog/seen", async context => {
+                            Changelog.MarkSeen();
+                            await Respond(context);
+                        });
+
                             }
                             if (body.ContainsKey("renderBitrate")) {
                                 clipSettings.renderBitrate = uint.TryParse(body["renderBitrate"]?.ToString(), out var bitrate) && bitrate > 0 ? Math.Min(bitrate, 200) : null;

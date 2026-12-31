@@ -1,0 +1,64 @@
+@using RePlays.Utils
+
+@code {
+    public Guid id = Guid.NewGuid();
+    /// <summary> The changes to list, newest first. </summary>
+    [Parameter]
+    public List<ChangelogEntry> entries { get; set; }
+    /// <summary> Brought up by an update rather than asked for: titled as what is new. </summary>
+    [Parameter]
+    public bool update { get; set; }
+}
+
+@* The changes of this build (see Changelog). Closing it, however that is done, tells the server
+   that they were seen, so that the next update only brings up what came after. *@
+<div hx-swap-oob="beforeend:#modal-container">
+    <dialog id="modal-@id" class="modal changelog-modal" onclose="htmx.ajax('POST', '/changelog/seen', { target: document.body, swap: 'none' }); this.remove();">
+        <form method="dialog" class="modal-box max-w-2xl">
+            <h3 class="flex items-baseline gap-2 text-lg font-bold">
+                <span hx-t="@(update ? "changelog.new" : "changelog.title")" hx-ext="i18n" />
+                @if (Updater.currentVersion != "?") {
+                    <span class="text-sm font-normal opacity-70">v@(Updater.currentVersion)</span>
+                }
+            </h3>
+            <div class="mt-4 flex max-h-96 flex-col gap-1 overflow-y-auto pr-2">
+                @if (entries.Count == 0) {
+                    <p class="py-4 opacity-70" hx-t="changelog.empty" hx-ext="i18n" />
+                }
+                @foreach (var day in entries.GroupBy(entry => entry.date)) {
+                    <h4 class="pt-2 text-xs font-semibold opacity-70"><time datetime="@day.Key">@day.Key</time></h4>
+                    <ul class="flex flex-col gap-1">
+                        @foreach (var entry in day) {
+                            <li class="flex items-start gap-2 text-sm">
+                                <span class="badge badge-sm mt-0.5 w-12 shrink-0 @(entry.kind == "feat" ? "badge-primary" : "badge-ghost")"
+                                      hx-t="@($"changelog.{entry.kind}")" hx-ext="i18n" />
+                                <span class="break-words">@entry.text</span>
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+            <div class="modal-action">
+                <button class="btn btn-primary focusable" hx-t="modal.confirm" hx-ext="i18n" />
+            </div>
+        </form>
+        <form method="dialog" class="modal-backdrop">
+            <button>close</button>
+        </form>
+        @* inside the dialog, so that it leaves with it *@
+        <script>
+            {
+                const dialog = document.querySelector("#modal-@id");
+                // the days as the user's language writes them. noon, so that no time zone moves the day
+                dialog.querySelectorAll("time").forEach(time => {
+                    const date = new Date(time.dateTime + "T12:00:00");
+                    if (!isNaN(date)) time.textContent = date.toLocaleDateString(window.i18next?.language, { dateStyle: "long" });
+                });
+                // one that is still up is older than this one
+                document.querySelectorAll(".changelog-modal:not(#modal-@id)").forEach(other => other.close());
+                dialog.showModal();
+                if (window.$sn !== undefined) $sn.makeFocusable();
+            }
+        </script>
+    </dialog>
+</div>

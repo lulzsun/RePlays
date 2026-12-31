@@ -1,3 +1,5 @@
+@using RePlays.Utils
+
 @{
 	RenderFragment Link(string url) =>
 		@<a class="link focusable" href="@url" target="_blank" rel="noopener">@url</a>;
@@ -33,6 +35,14 @@
 	<h2 class="label-text font-bold pt-4 pb-1" hx-t="settings.about.libraries" hx-ext="i18n" />
 	@foreach (var library in libraries) {
 		<span class="label-text px-1">@library.Key: @Link(library.Value)</span>
+	}
+
+	@if (Changelog.Available) {
+		<h2 class="label-text font-bold pt-4 pb-1" hx-t="changelog.title" hx-ext="i18n" />
+		<div class="px-1 py-1">
+			<button class="btn btn-xs focusable" hx-get="/changelog" hx-swap="none"
+					hx-t="settings.about.changelog.open" hx-ext="i18n" />
+		</div>
 	}
 
 	<h2 class="label-text font-bold pt-4 pb-1" hx-t="settings.about.license" hx-ext="i18n" />

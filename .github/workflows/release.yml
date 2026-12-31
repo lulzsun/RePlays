@@ -52,6 +52,21 @@ jobs:
           echo "version=$version" >> $GITHUB_OUTPUT
           echo "previous=$latest" >> $GITHUB_OUTPUT
 
+      # every commit since the previous stable release, bundled with the app as its changelog, and
+      # the ones a user would notice, for the notes of the release. made here because
+      # this is the job with the whole history checked out
+      - name: Write changelog
+        run: |
+          bash .github/scripts/changelog.sh "${{ steps.validate.outputs.previous }}" > changelog.md
+          bash .github/scripts/changelog.sh --notes "${{ steps.validate.outputs.previous }}" > notes.md
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: changelog
+          path: |
+            changelog.md
+            notes.md
+
   build:
     needs: prep
     runs-on: windows-2022
@@ -73,6 +88,12 @@ jobs:
       # vpk (velopack) is pinned in .config/dotnet-tools.json and run by the publish
       - name: Restore dotnet tools
         run: dotnet tool restore
+
+      # changelog.md is published next to the app, notes.md is for the release
+      - name: Get changelog
+        uses: actions/download-artifact@v4
+        with:
+          name: changelog
 
       # the previous stable full package is what the delta package is built against.
       # the current stable (1.3.0) is still a squirrel release, so until the first
@@ -117,10 +138,9 @@ jobs:
             ./bin/Deployment/Releases/RePlays-${{needs.prep.outputs.version}}-full.nupkg
             ./bin/Deployment/Releases/RePlays-${{needs.prep.outputs.version}}-delta.nupkg
 
-      # the notes list everything since the previous stable release. the previous tag
-      # is given explicitly because, left to pick it, GitHub takes whichever tag it
-      # considers the previous release, and the nightly and libobs tags are candidates.
-      # target_commitish only matters for a draft, whose tag does not exist yet
+      # the notes list the commits since the previous stable release (see the prep job).
+      # GitHub's own generated notes only list pull requests, and most changes here
+      # are plain commits
       - name: Write release notes
         shell: bash
         env:
@@ -128,7 +148,8 @@ jobs:
           VERSION: ${{ needs.prep.outputs.version }}
           PREVIOUS: ${{ needs.prep.outputs.previous }}
         run: |
-          args=(-f "tag_name=$VERSION" -f "target_commitish=$GITHUB_SHA")
-          if [[ -n "$PREVIOUS" ]]; then args+=(-f "previous_tag_name=$PREVIOUS"); fi
-          gh api --method POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" "${args[@]}" --jq .body > notes.md
+          if [[ -n "$PREVIOUS" ]]; then
+            echo >> notes.md
+            echo "**Full Changelog**: https://github.com/$GITHUB_REPOSITORY/compare/$PREVIOUS...$VERSION" >> notes.md
+          fi
           gh release edit "$VERSION" --notes-file notes.md
